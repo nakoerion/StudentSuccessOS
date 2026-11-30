@@ -291,15 +291,19 @@ async function seedTenant(
     newId: (table, ...key) => seedId(f.slug, table, ...key),
   });
 
-  // Demo assignments: the demo teacher's work for the demo student's classes, due in the coming days.
-  const demoAssignments = await seedAssignmentsDemo(tx, {
-    tenantId,
-    slug: f.slug,
-    locale: defaultLocale,
-    teacherPersonId: teachers[0]!.id,
-    studentPersonId: firstStudent!.id,
-    now: new Date(),
-  });
+  // Demo assignments: the demo teacher's work for the demo student's classes, due in the coming
+  // days. Same opt-in as the success demo: assignments past due feed the risk engine, and the
+  // engine/jobs tests score a plain seed at a fixed date.
+  const demoAssignments = seedSuccessDemoEnabled()
+    ? await seedAssignmentsDemo(tx, {
+        tenantId,
+        slug: f.slug,
+        locale: defaultLocale,
+        teacherPersonId: teachers[0]!.id,
+        studentPersonId: firstStudent!.id,
+        now: new Date(),
+      })
+    : 0;
 
   // Success engine defaults: risk weights v1 (active) + alert rules with SLA ladders.
   await createSuccessDefaults(tx, tenantId, (table, key) => seedId(f.slug, table, key));

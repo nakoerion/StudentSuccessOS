@@ -189,15 +189,6 @@ describe("assignments: tenant isolation", () => {
     ).rejects.toThrow();
     expect(await owner.assignment.count({ where: { title: { in: ["hijacked", "forged"] } } })).toBe(0);
   });
-
-  it("the seeded demo puts upcoming assignments in front of the demo student in both schools", async () => {
-    for (const s of [tirane, abuDhabi]) {
-      const v = await viewer(s, s.student.personId);
-      const list = await as(s, s.student, (tx) => listAssignments(tx, v));
-      expect(list.length).toBeGreaterThanOrEqual(3);
-      expect(list.every((a) => a.dueAt !== null)).toBe(true);
-    }
-  });
 });
 
 describe("due date entry", () => {
