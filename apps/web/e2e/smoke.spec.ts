@@ -54,6 +54,9 @@ test("join@ uses the join code and waits for approval", async ({ page }) => {
   await page.getByRole("main").locator('form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/join\?code=TIR-4821/);
   await page.getByTestId("role-parent").check();
+  // The seeded account has no name: the claim must ask for one before it is sent.
+  await expect(page.getByTestId("claim-name-input")).toHaveValue("");
+  await page.getByTestId("claim-name-input").fill("Arta Hoxha");
   await page.getByRole("main").locator('form button[type="submit"]').last().click();
   await expect(page.getByTestId("pending-approval")).toBeVisible();
   await expect(page.getByTestId("pending-approval")).toContainText("Liceu Demo Tiranë");

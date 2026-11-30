@@ -346,10 +346,12 @@ export async function seed(client: PrismaClient): Promise<void> {
         create: {
           id: seedId("user_account", NO_ROLE_EMAIL),
           email: NO_ROLE_EMAIL,
-          displayName: "New User",
+          // No name on the account: the join flow asks for one, as it would for a real sign-up.
+          displayName: null,
           locale: "en",
         },
-        update: {},
+        // Re-seeding resets a name a previous walk through the join flow left behind.
+        update: { displayName: null },
       });
     },
     { timeout: 120_000 },
