@@ -6,6 +6,7 @@ import { LocaleSwitcher, ThemeToggle } from "../../../components/preferences";
 import { currentTheme } from "../../../components/shell";
 import { SignOutButton } from "../../../components/sign-out-button";
 import { canUseTutor, canViewAiUsage, canViewMastery, canViewSuccess, rosterScope } from "../../../lib/access";
+import { canOpenAssignments } from "../../../lib/assignments";
 import { canApproveClaims, countPendingClaims } from "../../../lib/join-claims";
 import { schoolName } from "../../../lib/person-name";
 import { getMemberships, requireTenant } from "../../../lib/session";
@@ -37,6 +38,7 @@ export default async function TenantLayout({
   // Role-aware nav: only what the viewer can open. Every page re-checks on the server.
   const nav: NavKey[] = ["dashboard"];
   if (rosterScope(viewer).kind !== "none") nav.push("people");
+  if (canOpenAssignments(viewer)) nav.push("assignments");
   if (canViewSuccess(viewer)) nav.push("inbox");
   if (canViewMastery(viewer)) nav.push("mastery");
   if (canUseTutor(viewer)) nav.push("tutor");

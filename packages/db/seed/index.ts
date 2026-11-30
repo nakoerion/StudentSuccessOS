@@ -15,6 +15,7 @@ import { runSetupWizard } from "../src/setup-wizard";
 import { createCommsDefaults } from "../src/comms-defaults";
 import { createSuccessDefaults } from "../src/success-defaults";
 import { seedConcepts } from "./academic";
+import { seedAssignmentsDemo } from "./assignments";
 import { demoMastery, type DemoMasteryRow, seedMasteryDemo, seedMasteryDemoUrl } from "./mastery";
 import { type SeedStudent, seedSuccessDemo, seedSuccessDemoEnabled } from "./success";
 import { pick, prng, seedId, seedToken } from "./deterministic";
@@ -290,6 +291,20 @@ async function seedTenant(
     newId: (table, ...key) => seedId(f.slug, table, ...key),
   });
 
+  // Demo assignments: the demo teacher's work for the demo student's classes, due in the coming
+  // days. Same opt-in as the success demo: assignments past due feed the risk engine, and the
+  // engine/jobs tests score a plain seed at a fixed date.
+  const demoAssignments = seedSuccessDemoEnabled()
+    ? await seedAssignmentsDemo(tx, {
+        tenantId,
+        slug: f.slug,
+        locale: defaultLocale,
+        teacherPersonId: teachers[0]!.id,
+        studentPersonId: firstStudent!.id,
+        now: new Date(),
+      })
+    : 0;
+
   // Success engine defaults: risk weights v1 (active) + alert rules with SLA ladders.
   await createSuccessDefaults(tx, tenantId, (table, key) => seedId(f.slug, table, key));
   // Communications defaults: per-role notification preferences with quiet hours.
@@ -320,6 +335,7 @@ async function seedTenant(
     guardianships: guardianships.length,
     academic,
     success,
+    demoAssignments,
     mastery: demoMastery(f.countryCode, seedStudents),
   };
 }
@@ -337,7 +353,8 @@ export async function seed(client: PrismaClient): Promise<void> {
         console.info(
           `Seeded ${f.name} (${r.tenantId}): ${r.persons} persons, ${r.assignments} role assignments, ${r.guardianships} guardianships, ` +
             `academic year ${r.academic.academicYearName}: ${JSON.stringify(r.academic.totals)}, ` +
-            `demo success data: ${r.success.scores} risk scores, ${r.success.cards} action cards, ${r.success.alerts} alerts` +
+            `demo success data: ${r.success.scores} risk scores, ${r.success.cards} action cards, ${r.success.alerts} alerts, ` +
+            `${r.demoAssignments} demo assignments` +
             (r.academic.placeholders.length ? ` (placeholder data: ${r.academic.placeholders.join(", ")})` : ""),
         );
       }

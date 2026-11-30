@@ -23,13 +23,15 @@ export const PERMISSIONS = [
   { key: "tutor.use", description: "Use the AI tutor for own learning" },
   { key: "mastery.read", description: "View concept mastery across students (advisor heatmap)" },
   { key: "ai_usage.read", description: "View the school's AI spend against its budget and evaluation results" },
+  { key: "assignment.manage", description: "Set assignments for the classes one teaches (every class with tenant.manage)" },
+  { key: "assignment.read_own", description: "See the assignments set for one's own classes" },
 ] as const;
 
 export const ROLE_PERMISSIONS: Record<SystemRoleKey, readonly (typeof PERMISSIONS)[number]["key"][]> = {
-  admin: ["tenant.manage", "roster.read", "roster.write", "roster.import", "invitation.manage", "audit.read", "mastery.read", "ai_usage.read"],
+  admin: ["tenant.manage", "roster.read", "roster.write", "roster.import", "invitation.manage", "audit.read", "mastery.read", "ai_usage.read", "assignment.manage"],
   advisor: ["roster.read", "mastery.read"],
-  teacher: ["roster.read"],
+  teacher: ["roster.read", "assignment.manage"],
   trainer: ["roster.read"],
   parent: ["guardianship.read_own", "consent.manage_own"],
-  student: ["consent.manage_own", "tutor.use"],
+  student: ["consent.manage_own", "tutor.use", "assignment.read_own"],
 };
