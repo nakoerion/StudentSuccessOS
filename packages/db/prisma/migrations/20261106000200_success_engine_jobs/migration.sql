@@ -103,7 +103,9 @@ CREATE TRIGGER "track_assignment_guard"
 -- apply; it holds no tenant data.
 CREATE SCHEMA IF NOT EXISTS "ssos_jobs";
 REVOKE ALL ON SCHEMA "ssos_jobs" FROM PUBLIC;
-CREATE TABLE "ssos_jobs"."relay_cursor" (
+-- IF NOT EXISTS: `prisma migrate reset` drops only the public schema, so this
+-- table survives a reset and a second `pnpm db:reset` must not fail on it.
+CREATE TABLE IF NOT EXISTS "ssos_jobs"."relay_cursor" (
   "name"            TEXT PRIMARY KEY,
   "last_created_at" TIMESTAMPTZ(6) NOT NULL,
   "last_id"         UUID NOT NULL,

@@ -84,6 +84,7 @@
   "nav": {
     "dashboard": "Overview",
     "people": "People",
+    "assignments": "Assignments",
     "switchSchool": "Switch school",
     "inbox": "Action inbox",
     "tutor": "Tutor",
@@ -705,5 +706,47 @@
       "unexpected": "something went wrong. Try again."
     },
     "loading": "Loading pending claims"
+  },
+  "assignments": {
+    "title": "Assignments",
+    "subtitleTeacher": "Work you have set for your classes, soonest due first.",
+    "subtitleStudent": "Work set for your classes, soonest due first.",
+    "loading": "Loading assignments",
+    "new": "New assignment",
+    "newTitle": "New assignment",
+    "newSubtitle": "Set work for one of your classes. Students in the class see it straight away.",
+    "back": "Back to assignments",
+    "emptyTeacherTitle": "No assignments yet",
+    "emptyTeacherBody": "Set the first one for a class and its students will see it with the due date.",
+    "emptyStudentTitle": "Nothing set yet",
+    "emptyStudentBody": "When a teacher sets work for one of your classes, it appears here with its due date.",
+    "noSectionsTitle": "No classes to set work for",
+    "noSectionsBody": "You are not down as teaching any class this year. Ask the school admin to add you to a class.",
+    "due": "Due {date}",
+    "noDue": "No due date",
+    "overdue": "Overdue",
+    "soon": "Due soon",
+    "setBy": "Set by {name}",
+    "instructions": "Instructions",
+    "noInstructions": "No instructions were added.",
+    "submit": "Set assignment",
+    "fields": {
+      "class": "Class",
+      "title": "Title",
+      "instructions": "Instructions",
+      "instructionsHint": "Optional. What to do, what to hand in, and anything to read first.",
+      "due": "Due",
+      "dueHint": "In the school's time zone."
+    },
+    "errors": {
+      "forbidden": "You cannot set assignments in this school.",
+      "section_not_found": "Choose one of the classes you teach.",
+      "title_required": "Give the assignment a title.",
+      "title_too_long": "The title is too long.",
+      "instructions_too_long": "The instructions are too long.",
+      "due_invalid": "Enter a due date and time.",
+      "due_in_past": "The due date must be in the future.",
+      "unexpected": "Something went wrong and the assignment was not saved. Try again."
+    }
   }
 }

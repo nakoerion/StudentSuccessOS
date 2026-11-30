@@ -84,6 +84,7 @@
   "nav": {
     "dashboard": "Përmbledhje",
     "people": "Njerëzit",
+    "assignments": "Detyrat",
     "switchSchool": "Ndrysho shkollën",
     "inbox": "Kutia e veprimeve",
     "tutor": "Tutori",
@@ -705,5 +706,47 @@
       "unexpected": "diçka shkoi keq. Provoni sërish."
     },
     "loading": "Po ngarkohen kërkesat në pritje"
+  },
+  "assignments": {
+    "title": "Detyrat",
+    "subtitleTeacher": "Detyrat që u keni dhënë klasave tuaja, sipas afatit më të afërt.",
+    "subtitleStudent": "Detyrat për klasat tuaja, sipas afatit më të afërt.",
+    "loading": "Po ngarkohen detyrat",
+    "new": "Detyrë e re",
+    "newTitle": "Detyrë e re",
+    "newSubtitle": "Jepini një detyrë njërës prej klasave tuaja. Nxënësit e klasës e shohin menjëherë.",
+    "back": "Kthehu te detyrat",
+    "emptyTeacherTitle": "Ende asnjë detyrë",
+    "emptyTeacherBody": "Jepni detyrën e parë për një klasë dhe nxënësit do ta shohin me afatin e dorëzimit.",
+    "emptyStudentTitle": "Ende asnjë detyrë",
+    "emptyStudentBody": "Kur një mësues jep një detyrë për një nga klasat tuaja, ajo shfaqet këtu me afatin e saj.",
+    "noSectionsTitle": "Asnjë klasë për t'i dhënë detyra",
+    "noSectionsBody": "Nuk jeni caktuar si mësues në asnjë klasë këtë vit. Kërkojini administratorit të shkollës t'ju shtojë në një klasë.",
+    "due": "Afati: {date}",
+    "noDue": "Pa afat",
+    "overdue": "Afati ka kaluar",
+    "soon": "Afati po afron",
+    "setBy": "Dhënë nga {name}",
+    "instructions": "Udhëzimet",
+    "noInstructions": "Nuk u shtuan udhëzime.",
+    "submit": "Jep detyrën",
+    "fields": {
+      "class": "Klasa",
+      "title": "Titulli",
+      "instructions": "Udhëzimet",
+      "instructionsHint": "Opsionale. Çfarë duhet bërë, çfarë dorëzohet dhe çfarë duhet lexuar më parë.",
+      "due": "Afati",
+      "dueHint": "Sipas orës së shkollës."
+    },
+    "errors": {
+      "forbidden": "Nuk mund të jepni detyra në këtë shkollë.",
+      "section_not_found": "Zgjidhni një nga klasat ku jepni mësim.",
+      "title_required": "Vendosni një titull për detyrën.",
+      "title_too_long": "Titulli është shumë i gjatë.",
+      "instructions_too_long": "Udhëzimet janë shumë të gjata.",
+      "due_invalid": "Vendosni datën dhe orën e afatit.",
+      "due_in_past": "Afati duhet të jetë në të ardhmen.",
+      "unexpected": "Diçka shkoi keq dhe detyra nuk u ruajt. Provoni përsëri."
+    }
   }
 }
