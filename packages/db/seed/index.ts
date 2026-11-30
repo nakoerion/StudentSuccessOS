@@ -38,7 +38,7 @@ async function seedGlobals(tx: Tx): Promise<Record<SystemRoleKey, string>> {
       update: { name: pack.name, version: pack.version, data },
     });
     const packRow = await tx.countryPack.findUniqueOrThrow({ where: { code } });
-    await seedConcepts(tx, packRow.id, code);
+    await seedConcepts(tx, packRow.id, pack);
     // Drop pack-default scales the pack no longer defines (tenant overrides are untouched).
     await tx.gradeScale.deleteMany({
       where: { countryPackId: packRow.id, tenantId: null, key: { notIn: pack.gradingScales.map((s) => s.key) } },

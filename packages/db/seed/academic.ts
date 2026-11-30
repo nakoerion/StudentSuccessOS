@@ -10,35 +10,31 @@
  * branches on the country.
  */
 import type { Prisma } from "@prisma/client";
+import type { CountryPack } from "@ssos/country-packs";
 
 import { seedId } from "./deterministic";
 
 type Tx = Prisma.TransactionClient;
 
 /**
- * Demo curriculum codes. These are placeholders that exercise the concept graph,
- * NOT official curriculum codes; real codes arrive with pack curriculum data.
- * `code` is prefixed with the pack code at seed time.
+ * Concepts come from the country pack (`pack.concepts`, with sq/en/ar names); the demo
+ * edges below link the pack's demo concept keys. `code` is prefixed with the pack code
+ * at seed time.
  */
-export const DEMO_CONCEPTS = [
-  { key: "MATH.ALG.LIN", subjectKey: "MATH", name: "Linear equations" },
-  { key: "MATH.ALG.QUAD", subjectKey: "MATH", name: "Quadratic equations" },
-  { key: "MATH.FUN.BASICS", subjectKey: "MATH", name: "Functions and graphs" },
-  { key: "PHYS.MECH.KIN", subjectKey: "PHYS", name: "Kinematics" },
-] as const;
-
 export const DEMO_CONCEPT_EDGES = [
   { source: "MATH.ALG.LIN", target: "MATH.ALG.QUAD", edgeType: "prerequisite" },
   { source: "MATH.ALG.LIN", target: "MATH.FUN.BASICS", edgeType: "prerequisite" },
   { source: "MATH.FUN.BASICS", target: "PHYS.MECH.KIN", edgeType: "related" },
 ] as const;
 
-export async function seedConcepts(tx: Tx, countryPackId: string, packCode: string): Promise<void> {
+export async function seedConcepts(tx: Tx, countryPackId: string, pack: CountryPack): Promise<void> {
+  const packCode = pack.code;
   const ids: Record<string, string> = {};
-  for (const c of DEMO_CONCEPTS) {
+  for (const c of pack.concepts ?? []) {
     const code = `${packCode}.${c.key}`;
     const values = {
-      name: c.name,
+      name: c.names.en,
+      names: c.names,
       subjectKey: c.subjectKey,
       description: "Demo curriculum code (placeholder until pack curriculum data lands).",
     };
@@ -50,8 +46,9 @@ export async function seedConcepts(tx: Tx, countryPackId: string, packCode: stri
     ids[c.key] = row.id;
   }
   for (const e of DEMO_CONCEPT_EDGES) {
-    const sourceConceptId = ids[e.source]!;
-    const targetConceptId = ids[e.target]!;
+    const sourceConceptId = ids[e.source];
+    const targetConceptId = ids[e.target];
+    if (!sourceConceptId || !targetConceptId) continue; // pack does not carry both ends
     await tx.conceptEdge.upsert({
       where: {
         sourceConceptId_targetConceptId_edgeType: { sourceConceptId, targetConceptId, edgeType: e.edgeType },

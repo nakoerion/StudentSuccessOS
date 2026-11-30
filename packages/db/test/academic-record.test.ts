@@ -2,9 +2,9 @@
  * Academic record (slice 1: schema) — RLS behaviour of the new tables in the live DB.
  */
 import type { PrismaClient } from "@prisma/client";
+import { getCountryPack, isCountryCode } from "@ssos/country-packs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { DEMO_CONCEPTS } from "../seed/academic";
 import { PLACEHOLDER_SUBJECTS } from "../src/setup-wizard";
 import { withTenant } from "../src/with-tenant";
 import { appClient, ownerClient, Rollback, TENANT_A, TENANT_B } from "./helpers";
@@ -166,8 +166,9 @@ describe("academic record: event is append-only for the app role", () => {
 
 describe("academic record: global curriculum tables", () => {
   it("concept / concept_edge are readable without a tenant and write-protected", async () => {
-    const packs = await owner.countryPack.count();
-    expect(await app.concept.count()).toBe(DEMO_CONCEPTS.length * packs);
+    const packs = await owner.countryPack.findMany({ select: { code: true } });
+    const expected = packs.reduce((n, p) => n + (isCountryCode(p.code) ? (getCountryPack(p.code).concepts?.length ?? 0) : 0), 0);
+    expect(await app.concept.count()).toBe(expected);
     expect(await app.conceptEdge.count()).toBeGreaterThan(0);
     const concept = await app.concept.findFirstOrThrow();
     await expect(

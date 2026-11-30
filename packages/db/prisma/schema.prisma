@@ -545,7 +545,10 @@ model Concept {
   countryPackId String   @map("country_pack_id") @db.Uuid
   /// Curriculum code as published by the pack's authority (unique per pack).
   code          String
+  /// English name; the fallback when `names` has no entry for the viewer's locale.
   name          String
+  /// Display name per locale ({"en","sq","ar"}), from the country pack.
+  names         Json     @default("{}")
   /// Subject key the concept belongs to (matches subject.code where seeded from the pack).
   subjectKey    String?  @map("subject_key")
   /// Pack grade label, e.g. "10".
