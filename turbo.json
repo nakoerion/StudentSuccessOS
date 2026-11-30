@@ -15,6 +15,7 @@
     },
     "test": {
       "cache": false,
+      "passThroughEnv": ["DATABASE_*", "SUPABASE_*", "SSO_AI_*"],
       "outputs": []
     }
   }
