@@ -26,6 +26,9 @@ jobs:
       # Same shape as .env.example. Passwords are CI-only throwaways.
       DATABASE_URL: postgresql://ssos_app:ssos_app_ci@localhost:5432/ssos
       DATABASE_ADMIN_URL: postgresql://ssos_owner:ssos_owner_ci@localhost:5432/ssos
+      # Only used locally as the HMAC input for attendance QR signing; never sent
+      # to Supabase in tests. CI-only throwaway, not a real key.
+      SUPABASE_SECRET_KEY: ci-only-throwaway-qr-signing-input
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -52,7 +55,7 @@ jobs:
       - run: pnpm db:seed
 
       - name: RLS drift check (committed migration must equal generator output)
-        run: pnpm --filter @ssos/db test -- rls-coverage
+        run: pnpm --filter @ssos/db exec vitest run test/rls-coverage.test.ts
 
       - run: pnpm typecheck
       - run: pnpm lint
