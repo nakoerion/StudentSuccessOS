@@ -350,7 +350,8 @@ export async function seed(client: PrismaClient): Promise<void> {
           displayName: null,
           locale: "en",
         },
-        update: {},
+        // Re-seeding resets a name a previous walk through the join flow left behind.
+        update: { displayName: null },
       });
     },
     { timeout: 120_000 },
