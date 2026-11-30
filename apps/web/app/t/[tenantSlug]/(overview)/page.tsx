@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 
 import { StatePanel } from "../../../../components/page";
 import { rosterScope } from "../../../../lib/access";
+import { schoolName } from "../../../../lib/person-name";
 import { dashboardCounts, listRoster, pendingClaimsCount } from "../../../../lib/roster";
 import { requireTenant } from "../../../../lib/session";
 
@@ -36,12 +37,12 @@ export default async function DashboardPage({ params }: { params: Params }) {
     counts: scope.kind === "all" ? await dashboardCounts(tx) : null,
     children: scope.kind === "own_children" ? await listRoster(tx, scope, { filter: "student" }) : [],
     pending: canManage ? await pendingClaimsCount(tx) : 0,
-    // The school's own record of the person (the name given on the claim) before the account's.
-    givenName: (await tx.person.findUnique({ where: { id: viewer.personId }, select: { givenName: true } }))?.givenName,
+    // The school's own record of the person, the same one the header shows.
+    name: await schoolName(tx, viewer.personId, user.email),
   }));
   const counts = data.counts;
   const schoolEmpty = counts !== null && counts.students + counts.teachers + counts.parents === 0;
-  const firstName = data.givenName ?? (user.name ?? user.email).split(" ")[0];
+  const firstName = data.name.first;
 
   return (
     <div className="flex flex-col gap-8">

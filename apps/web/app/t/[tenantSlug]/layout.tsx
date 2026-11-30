@@ -7,6 +7,7 @@ import { currentTheme } from "../../../components/shell";
 import { SignOutButton } from "../../../components/sign-out-button";
 import { canUseTutor, canViewAiUsage, canViewMastery, canViewSuccess, rosterScope } from "../../../lib/access";
 import { canApproveClaims, countPendingClaims } from "../../../lib/join-claims";
+import { schoolName } from "../../../lib/person-name";
 import { getMemberships, requireTenant } from "../../../lib/session";
 
 /** Country display name from the ISO code, in the viewer's language (data, not a branch). */
@@ -31,7 +32,7 @@ export default async function TenantLayout({
   const locale = await getLocale();
   const theme = await currentTheme();
   const schoolCount = (await getMemberships(user.id)).filter((m) => m.activeRoles.length > 0).length;
-  const person = await db((tx) => tx.person.findUnique({ where: { id: viewer.personId }, select: { displayName: true } }));
+  const name = await db((tx) => schoolName(tx, viewer.personId, user.email));
 
   // Role-aware nav: only what the viewer can open. Every page re-checks on the server.
   const nav: NavKey[] = ["dashboard"];
@@ -47,7 +48,7 @@ export default async function TenantLayout({
     <AppShell
       slug={tenantSlug}
       school={{ name: membership.name, country: countryName(membership.countryCode, locale) }}
-      person={{ name: person?.displayName ?? user.email ?? "", roles: viewer.roles.map((r) => t(`roles.${r}`)) }}
+      person={{ name: name.full, roles: viewer.roles.map((r) => t(`roles.${r}`)) }}
       nav={nav}
       badges={pendingClaims > 0 ? { people: { count: pendingClaims, label: t("claims.count", { count: pendingClaims }) } } : {}}
       canSwitchSchool={schoolCount > 1}
