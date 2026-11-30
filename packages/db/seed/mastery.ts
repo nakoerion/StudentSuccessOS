@@ -13,8 +13,8 @@
  * Same rules for every tenant and country — concept codes come from the pack's demo concepts.
  */
 import { PrismaClient } from "@prisma/client";
+import { getCountryPack, isCountryCode } from "@ssos/country-packs";
 
-import { DEMO_CONCEPTS } from "./academic";
 import type { SeedStudent } from "./success";
 
 export interface DemoMasteryRow {
@@ -27,7 +27,7 @@ export interface DemoMasteryRow {
 }
 
 /** Per-concept class difficulty: the demo class struggles most with quadratics, then kinematics. */
-const CONCEPT_BASE: Record<(typeof DEMO_CONCEPTS)[number]["key"], number> = {
+const CONCEPT_BASE: Record<string, number> = {
   "MATH.ALG.LIN": 0.78,
   "MATH.ALG.QUAD": 0.36,
   "MATH.FUN.BASICS": 0.6,
@@ -45,13 +45,14 @@ const clamp = (v: number) => Math.min(0.97, Math.max(0.05, v));
  */
 export function demoMastery(packCode: string, students: readonly SeedStudent[]): DemoMasteryRow[] {
   const rows: DemoMasteryRow[] = [];
+  const concepts = isCountryCode(packCode) ? (getCountryPack(packCode).concepts ?? []) : [];
   for (const s of students) {
     if (s.index % 9 === 4) continue;
     const offset = s.index % 7 === 2 ? -0.2 : s.index % 5 === 0 ? 0.15 : 0;
-    DEMO_CONCEPTS.forEach((c, ci) => {
+    concepts.forEach((c, ci) => {
       if ((s.index + ci * 2) % 6 === 1) return;
       const wobble = (((s.index * 31 + ci * 17) % 13) - 6) / 50; // -0.12..0.12
-      const pMastery = Math.round(clamp(CONCEPT_BASE[c.key] + offset + wobble) * 1000) / 1000;
+      const pMastery = Math.round(clamp((CONCEPT_BASE[c.key] ?? 0.6) + offset + wobble) * 1000) / 1000;
       const attempts = 2 + ((s.index * 7 + ci * 3) % 11);
       rows.push({
         studentId: s.id,

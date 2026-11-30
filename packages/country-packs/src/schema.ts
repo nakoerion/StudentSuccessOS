@@ -137,6 +137,18 @@ export const subjectSchema = z.object({
   sourceIds,
 });
 
+/**
+ * A curriculum concept (seeded into the global `concept` table). `names` carries the
+ * display name per product locale; English is required and is the fallback for any
+ * locale whose name is missing.
+ */
+export const conceptSchema = z.object({
+  /** Code within the pack, e.g. "MATH.ALG.LIN"; prefixed with the pack code when seeded. */
+  key: z.string().regex(/^[A-Z0-9]+(?:\.[A-Z0-9]+)*$/, "expected an upper-case dotted code"),
+  subjectKey: z.string().min(1),
+  names: z.object({ en: z.string().min(1), sq: z.string().min(1).optional(), ar: z.string().min(1).optional() }),
+});
+
 export const termSchema = z.object({
   key,
   /** Name in the pack's primary language. */
@@ -223,6 +235,8 @@ export const countryPackSchema = z
     examCalendars: z.array(examCalendarSchema).min(1),
     /** National subject catalog. Optional: when absent the setup wizard uses its generic placeholder catalog. */
     subjects: z.array(subjectSchema).optional(),
+    /** Curriculum concepts with localised names. Optional: a pack without them seeds none. */
+    concepts: z.array(conceptSchema).optional(),
     consentAges: consentAgesSchema,
     defaultLanguages: defaultLanguagesSchema,
     sources: z.array(sourceSchema).min(1),
@@ -325,6 +339,13 @@ export const countryPackSchema = z
       subject.grades?.forEach((g) => {
         if (!gradeCodes.has(g)) issue(path, `unknown grade "${g}"`);
       });
+    });
+
+    // Concepts: unique keys.
+    const conceptKeys = new Set<string>();
+    pack.concepts?.forEach((concept, i) => {
+      if (conceptKeys.has(concept.key)) issue(["concepts", i], `duplicate concept key "${concept.key}"`);
+      conceptKeys.add(concept.key);
     });
 
     // Exam calendars: dates ordered, terms inside the year, exam months consistent.

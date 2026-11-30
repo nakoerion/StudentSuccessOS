@@ -25,6 +25,16 @@ export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }
 
+/**
+ * A concept's display name in `locale`, falling back to English (never blank). Accepts
+ * untrusted JSON (the `concept.names` column) as well as pack data.
+ */
+export function conceptName(names: unknown, locale: string, fallback = ""): string {
+  const n = names && typeof names === "object" ? (names as Record<string, unknown>) : {};
+  const pick = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v : undefined);
+  return pick(n[locale]) ?? pick(n.en) ?? fallback;
+}
+
 /** The pack's default UI locale (`defaultLanguages.primary`). */
 export function packDefaultLocale(pack: CountryPack): Locale {
   return pack.defaultLanguages.primary;

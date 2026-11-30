@@ -1,4 +1,5 @@
 import type { CountryPackInput } from "../types";
+import { DEMO_CONCEPTS } from "./demo-concepts";
 
 /**
  * United Arab Emirates — Ministry of Education (MOE) national system.
@@ -10,7 +11,7 @@ import type { CountryPackInput } from "../types";
 export const AE_INPUT = {
   code: "AE",
   name: "United Arab Emirates",
-  version: "1.2.0",
+  version: "1.3.0",
   researchedAt: "2026-10-26",
   supportedLocales: ["ar", "en"],
   defaultTimezone: "Asia/Dubai",
@@ -171,6 +172,8 @@ export const AE_INPUT = {
       sourceIds: ["ae-moe-calendar-2026-2029", "ae-moe-calendar-2026-27-days", "ae-calendar-2026-27-terms"],
     },
   ],
+
+  concepts: [...DEMO_CONCEPTS],
 
   consentAges: {
     dataProcessing: {

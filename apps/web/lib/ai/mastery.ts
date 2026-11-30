@@ -8,6 +8,7 @@
  *
  * DB loaders run inside withTenant, so RLS bounds them to the tenant.
  */
+import { conceptName } from "@ssos/country-packs";
 import type { TenantTx } from "@ssos/db";
 
 import type { MasteryResult } from "./client";
@@ -44,15 +45,20 @@ export async function loadClassStudents(tx: TenantTx, classId: string): Promise<
   return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Concept code → display name from the tenant's country pack (codes without a row show as codes). */
-export async function loadConceptNames(tx: TenantTx, tenantId: string, codes: string[]): Promise<Record<string, string>> {
+/**
+ * Concept code → display name in `locale`, from the tenant's country pack. A name missing in
+ * that locale falls back to English, never to a blank; a code with no concept row shows as the
+ * code itself.
+ */
+export async function loadConceptNames(tx: TenantTx, tenantId: string, codes: string[], locale: string): Promise<Record<string, string>> {
   if (codes.length === 0) return {};
   const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { countryPackId: true } });
   const rows = await tx.concept.findMany({
     where: { countryPackId: tenant.countryPackId, code: { in: codes } },
-    select: { code: true, name: true },
+    select: { code: true, name: true, names: true },
   });
-  return Object.fromEntries(rows.map((r) => [r.code, r.name]));
+  const byCode = new Map(rows.map((r) => [r.code, conceptName(r.names, locale, r.name)]));
+  return Object.fromEntries(codes.map((code) => [code, byCode.get(code) || code]));
 }
 
 // ─── Pure maths ──────────────────────────────────────────────────────────────

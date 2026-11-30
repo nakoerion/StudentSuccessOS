@@ -1,4 +1,5 @@
 import type { CountryPackInput } from "../types";
+import { DEMO_CONCEPTS } from "./demo-concepts";
 
 /**
  * Albania. Researched 2026-10-21, owner policy decisions folded in 2026-10-26;
@@ -8,7 +9,7 @@ import type { CountryPackInput } from "../types";
 export const AL_INPUT = {
   code: "AL",
   name: "Albania",
-  version: "1.2.0",
+  version: "1.3.0",
   researchedAt: "2026-10-26",
   supportedLocales: ["sq", "en"],
   defaultTimezone: "Europe/Tirane",
@@ -131,6 +132,8 @@ export const AL_INPUT = {
       sourceIds: ["al-calendar-2026-2027"],
     },
   ],
+
+  concepts: [...DEMO_CONCEPTS],
 
   consentAges: {
     dataProcessing: {

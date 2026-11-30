@@ -7,6 +7,7 @@ import type { z } from "zod";
 
 import type {
   assessmentCategorySchema,
+  conceptSchema,
   consentAgesSchema,
   consentRuleSchema,
   countryCodeSchema,
@@ -26,6 +27,9 @@ import type {
 
 export type PackAssessmentCategory = z.infer<typeof assessmentCategorySchema>;
 export type PackSubject = z.infer<typeof subjectSchema>;
+export type PackConcept = z.infer<typeof conceptSchema>;
+/** Concept display names per locale; `en` is always present and is the fallback. */
+export type ConceptNames = PackConcept["names"];
 
 export type CountryCode = z.infer<typeof countryCodeSchema>;
 export type Locale = z.infer<typeof localeSchema>;

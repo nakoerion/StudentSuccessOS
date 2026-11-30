@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
 import { MasteryClassPicker } from "../../../../components/mastery-class-picker";
@@ -86,7 +86,8 @@ export default async function MasteryPage({ params, searchParams }: { params: Pa
     if (gridIsEmpty(grid)) {
       body = <Panel testId="mastery-empty" title={t("empty.title")} body={t("empty.body")} />;
     } else {
-      const names = await db((tx) => loadConceptNames(tx, membership.tenantId, grid.concepts));
+      const locale = await getLocale();
+      const names = await db((tx) => loadConceptNames(tx, membership.tenantId, grid.concepts, locale));
       const label = (code: string) => names[code] ?? code;
       const summary = summarizeConcepts(grid).slice(0, SUMMARY_SIZE);
       const studentName = new Map(students.map((s) => [s.id, s.name]));

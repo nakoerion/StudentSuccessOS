@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   AE,
   AL,
+  conceptName,
   countryPacks,
   countryPackSchema,
   type CountryPackInput,
@@ -125,7 +126,7 @@ describe("owner policy decisions (2026-10-26)", () => {
 
 describe("grade-scale conversion bands (pack 1.2.0)", () => {
   it("AL 4–10: cut-offs 0/45/55/65/75/85/95 + NAIA/NCAA GPA; AE: A/B/C/D/F at 90/80/70/60, GPA 4–0; both carry a conversionNote", () => {
-    expect([AL.version, AE.version]).toEqual(["1.2.0", "1.2.0"]);
+    expect([AL.version, AE.version]).toEqual(["1.3.0", "1.3.0"]);
     const al = AL.gradingScales[0]!;
     expect(al.bands.map((b) => [b.label, b.pctMin, b.gpa])).toEqual([
       ["4", 0, 0],
@@ -284,5 +285,32 @@ describe("resolveTenantLocale", () => {
   it("without a known pack, returns a valid tenant locale or null", () => {
     expect(resolveTenantLocale({ tenantLocale: "sq", countryCode: "ZZ" })).toBe("sq");
     expect(resolveTenantLocale({ tenantLocale: "xx" })).toBeNull();
+  });
+});
+
+describe("concept names", () => {
+  it("every pack concept has an Albanian and an Arabic name that is not the English one", () => {
+    for (const pack of Object.values(countryPacks)) {
+      expect(pack.concepts?.length ?? 0).toBeGreaterThan(0);
+      for (const c of pack.concepts ?? []) {
+        for (const locale of ["sq", "ar"] as const) {
+          const name = conceptName(c.names, locale);
+          expect(name, `${pack.code} ${c.key} in ${locale}`).not.toBe("");
+          expect(name, `${pack.code} ${c.key} renders English in ${locale}`).not.toBe(c.names.en);
+        }
+      }
+    }
+  });
+
+  it("falls back to English, then to the given fallback, never to a blank", () => {
+    expect(conceptName({ en: "Kinematics", sq: "Kinematika" }, "ar")).toBe("Kinematics");
+    expect(conceptName({ en: "Kinematics", ar: "  " }, "ar")).toBe("Kinematics");
+    expect(conceptName({}, "sq", "AL.PHYS.MECH.KIN")).toBe("AL.PHYS.MECH.KIN");
+    expect(conceptName(null, "sq", "X")).toBe("X");
+  });
+
+  it("rejects duplicate concept keys", () => {
+    const c = { key: "MATH.ALG.LIN", subjectKey: "MATH", names: { en: "Linear equations" } };
+    expect(countryPackSchema.safeParse({ ...AL_INPUT, concepts: [c, c] }).success).toBe(false);
   });
 });
