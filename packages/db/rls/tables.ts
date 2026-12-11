@@ -50,7 +50,8 @@ export const TENANT_SCOPED_TABLES: readonly TenantScopedTable[] = [
   { model: "Consent", table: "consent", scope: "tenant" },
   { model: "Invitation", table: "invitation", scope: "tenant" },
   { model: "RosterImport", table: "roster_import", scope: "tenant" },
-  { model: "AuditLog", table: "audit_log", scope: "tenant" },
+  // Append-only for the app; a trigger (migration 20261211000000) also refuses the owner.
+  { model: "AuditLog", table: "audit_log", scope: "tenant", access: "append_only" },
   // Academic record.
   { model: "AcademicYear", table: "academic_year", scope: "tenant" },
   { model: "Term", table: "term", scope: "tenant" },

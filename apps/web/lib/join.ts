@@ -4,7 +4,7 @@
  * Codes are resolved through SECURITY DEFINER lookups; all writes then run
  * inside withTenant for the resolved tenant, so RLS checks them.
  */
-import { invitationByCode, type PrismaClient, tenantByJoinCode, withTenant } from "@ssos/db";
+import { type AuditRequest, invitationByCode, type PrismaClient, recordAudit, tenantByJoinCode, withTenant } from "@ssos/db";
 
 /** Roles anyone holding the school's join code may ask for. */
 export const CLAIMABLE_ROLES = ["student", "parent", "teacher"] as const;
@@ -60,66 +60,111 @@ function splitName(joiner: Joiner): { givenName: string; familyName: string; dis
 
 type AssignResult = { ok: true; slug: string; status: "active" | "pending" } | { ok: false; error: "invalid_code" | "code_used" | "invalid_role" };
 
-/** Find-or-create the user's person in the tenant, then add the role assignment. */
+/**
+ * Find-or-create the user's person in the tenant, then add the role assignment. Whatever it
+ * changes is recorded as exactly one audit_log row in the same transaction (recordAudit):
+ * `invitation.accepted` for an invitation, `join_claim.submitted` for a join-code claim. A
+ * repeat that changes nothing writes nothing.
+ */
 async function assignRole(
   tenantId: string,
   joiner: Joiner,
   roleKey: string,
   status: "active" | "pending",
-  extra: { unitId?: string | null; invitationId?: string; nameGiven?: boolean },
+  extra: { unitId?: string | null; invitationId?: string; nameGiven?: boolean; request?: AuditRequest | null },
   client?: PrismaClient,
 ): Promise<boolean> {
   return withTenant(
     tenantId,
     async (tx) => {
+      const now = new Date();
       if (extra.invitationId) {
         // Single use: claim the invitation atomically before granting anything.
         const claimed = await tx.invitation.updateMany({
           where: { id: extra.invitationId, acceptedAt: null, revokedAt: null },
-          data: { acceptedAt: new Date() },
+          data: { acceptedAt: now },
         });
         if (claimed.count !== 1) return false;
       }
       const role = await tx.role.findFirst({ where: { key: roleKey, tenantId: null }, select: { id: true } });
       if (!role) return false;
-      const known = await tx.person.findFirst({ where: { userAccountId: joiner.userId }, select: { id: true } });
+      const known = await tx.person.findFirst({ where: { userAccountId: joiner.userId }, select: { id: true, displayName: true } });
       // A name typed on the claim replaces whatever the school held while the claim still waits.
       const admitted =
         known && extra.nameGiven
           ? (await tx.roleAssignment.count({ where: { personId: known.id, status: "active" } })) > 0
           : true;
-      if (known && !admitted) await tx.person.update({ where: { id: known.id }, data: splitName(joiner) });
+      const renamed = Boolean(known && !admitted && known.displayName !== splitName(joiner).displayName);
+      if (known && renamed) await tx.person.update({ where: { id: known.id }, data: splitName(joiner) });
       const person =
         known ??
         (await tx.person.create({
           data: { tenantId, userAccountId: joiner.userId, ...splitName(joiner) },
-          select: { id: true },
+          select: { id: true, displayName: true },
         }));
       const existing = await tx.roleAssignment.findFirst({ where: { personId: person.id, roleId: role.id } });
+      let assignmentId: string;
+      let finalStatus: string = existing?.status ?? status;
+      let changed = Boolean(extra.invitationId) || !known || renamed;
       if (existing) {
+        assignmentId = existing.id;
         if (status === "active" && existing.status !== "active") {
           await tx.roleAssignment.update({ where: { id: existing.id }, data: { status: "active" } });
+          finalStatus = "active";
+          changed = true;
         } else if (status === "pending" && existing.status === "rejected") {
           // A refused claim may be made again: it waits for a fresh decision.
           await tx.roleAssignment.update({
             where: { id: existing.id },
-            data: { status: "pending", claimedAt: new Date(), decidedAt: null, decisionReason: null },
+            data: { status: "pending", claimedAt: now, decidedAt: null, decisionReason: null },
           });
+          finalStatus = "pending";
+          changed = true;
         }
-        return true;
+      } else {
+        const created = await tx.roleAssignment.create({
+          data: {
+            tenantId,
+            personId: person.id,
+            roleId: role.id,
+            status,
+            tenantUnitId: extra.unitId ?? null,
+            ...(status === "pending" ? { claimedAt: now } : {}),
+          },
+          select: { id: true },
+        });
+        assignmentId = created.id;
+        changed = true;
+        if (extra.invitationId) {
+          await tx.invitation.update({ where: { id: extra.invitationId }, data: { personId: person.id } });
+        }
       }
-      await tx.roleAssignment.create({
-        data: {
+      if (changed) {
+        await recordAudit(tx, {
           tenantId,
-          personId: person.id,
-          roleId: role.id,
-          status,
-          tenantUnitId: extra.unitId ?? null,
-          ...(status === "pending" ? { claimedAt: new Date() } : {}),
-        },
-      });
-      if (extra.invitationId) {
-        await tx.invitation.update({ where: { id: extra.invitationId }, data: { personId: person.id } });
+          actorPersonId: person.id,
+          actorUserId: joiner.userId,
+          action: extra.invitationId ? "invitation.accepted" : "join_claim.submitted",
+          entityType: extra.invitationId ? "invitation" : "role_assignment",
+          entityId: extra.invitationId ?? assignmentId,
+          before: {
+            role: roleKey,
+            roleAssignmentId: existing?.id ?? null,
+            roleAssignmentStatus: existing?.status ?? null,
+            personId: known?.id ?? null,
+            displayName: known?.displayName ?? null,
+            ...(extra.invitationId ? { acceptedAt: null } : {}),
+          },
+          after: {
+            role: roleKey,
+            roleAssignmentId: assignmentId,
+            roleAssignmentStatus: finalStatus,
+            personId: person.id,
+            displayName: renamed ? splitName(joiner).displayName : person.displayName,
+            ...(extra.invitationId ? { acceptedAt: now.toISOString() } : {}),
+          },
+          request: extra.request,
+        });
       }
       return true;
     },
@@ -133,16 +178,22 @@ export async function claimRoleWithJoinCode(
   rawCode: unknown,
   roleKey: unknown,
   client?: PrismaClient,
+  request?: AuditRequest | null,
 ): Promise<AssignResult> {
   if (!isClaimableRole(roleKey)) return { ok: false, error: "invalid_role" };
   const found = await lookupCode(rawCode, new Date(), client);
   if (found.kind !== "join") return { ok: false, error: "invalid_code" };
-  const ok = await assignRole(found.tenantId, joiner, roleKey, "pending", { nameGiven: Boolean(joiner.name?.trim()) }, client);
+  const ok = await assignRole(found.tenantId, joiner, roleKey, "pending", { nameGiven: Boolean(joiner.name?.trim()), request }, client);
   return ok ? { ok: true, slug: found.slug, status: "pending" } : { ok: false, error: "invalid_code" };
 }
 
 /** Invitation code -> active assignment for the invitation's role. */
-export async function acceptInvitationCode(joiner: Joiner, rawCode: unknown, client?: PrismaClient): Promise<AssignResult> {
+export async function acceptInvitationCode(
+  joiner: Joiner,
+  rawCode: unknown,
+  client?: PrismaClient,
+  request?: AuditRequest | null,
+): Promise<AssignResult> {
   const found = await lookupCode(rawCode, new Date(), client);
   if (found.kind === "used") return { ok: false, error: "code_used" };
   if (found.kind !== "invitation") return { ok: false, error: "invalid_code" };
@@ -151,7 +202,7 @@ export async function acceptInvitationCode(joiner: Joiner, rawCode: unknown, cli
     joiner,
     found.roleKey,
     "active",
-    { unitId: found.unitId, invitationId: found.invitationId },
+    { unitId: found.unitId, invitationId: found.invitationId, request },
     client,
   );
   return ok ? { ok: true, slug: found.slug, status: "active" } : { ok: false, error: "code_used" };

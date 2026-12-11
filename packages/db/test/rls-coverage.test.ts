@@ -67,6 +67,7 @@ describe("RLS generator coverage (Prisma DMMF)", () => {
     const tenant = new Map(TENANT_SCOPED_TABLES.map((t) => [t.table, t]));
     for (const table of ACADEMIC_TENANT_TABLES) expect(tenant.get(table)?.scope, table).toBe("tenant");
     expect(tenant.get("event")?.access).toBe("append_only");
+    expect(tenant.get("audit_log")?.access).toBe("append_only");
     expect(tenant.get("term_grade")?.access).toBe("derived");
     expect(tenant.get("annual_grade")?.access).toBe("derived");
     const global = new Map(GLOBAL_TABLES.map((t) => [t.table, t]));

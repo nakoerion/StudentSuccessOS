@@ -3,6 +3,7 @@
 import { ActionCardError, decideActionCard } from "@ssos/db";
 import { revalidatePath } from "next/cache";
 
+import { auditRequest } from "../../../lib/audit-request";
 import { requireTenant } from "../../../lib/session";
 import { DECISION_ERROR_CODES, parseDecisionForm, type DecisionErrorCode } from "../../../lib/success-view";
 
@@ -14,12 +15,14 @@ export type DecisionState =
 /**
  * Approve / edit / dismiss one action card (ActionInbox). The decider is the signed-in
  * person of the tenant in the form; decideActionCard runs inside withTenant (RLS) and
- * enforces the role rule, the single decision and the one-event-per-mutation invariant.
+ * enforces the role rule, the single decision and the one-event-per-mutation invariant, and
+ * writes the audit row (with this request's address and id) in the same transaction.
  */
 export async function decideCardAction(_prev: DecisionState, formData: FormData): Promise<DecisionState> {
   const form = parseDecisionForm(formData);
   if (!form) return { status: "error", code: "invalid_form" };
   const { user, membership, db } = await requireTenant(form.tenantSlug);
+  const request = await auditRequest();
   try {
     const result = await db((tx) =>
       decideActionCard(tx, {
@@ -29,6 +32,7 @@ export async function decideCardAction(_prev: DecisionState, formData: FormData)
         deciderPersonId: membership.personId,
         actorUserId: user.id,
         note: form.note,
+        request,
         ...(form.edits ? { edits: form.edits } : {}),
       }),
     );
