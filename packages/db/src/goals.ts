@@ -410,7 +410,7 @@ export function recomputeGoalProgress(
                 action: `goal.${status}`,
                 entityType: "goal",
                 entityId: g.id,
-                before: { status: "active", ...previous },
+                before: previous,
                 after: { status, ...progress },
               });
             }
