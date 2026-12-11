@@ -104,7 +104,6 @@ describe("audit: a student topic leaves one audit row per write, beside exactly 
     const r = await rolledBack(async (tx) => {
       const students = await cohortWithData(tx);
       await createGoal(tx, { tenantId: tenantA, studentPersonId: students[0]!, actorPersonId: await advisorPersonId(tx), title: "Lower risk", metric: "risk_score", target: 80, baseline: 90, deadline: "2027-03-01", now: AS_OF });
-      const before = await tx.auditLog.count({ where: { tenantId: tenantA } });
       const res = await createHandlers(deps(tx)).onStudentEvent("student.graded", { tenantId: tenantA, studentPersonId: students[0] });
       const cards = await tx.actionCard.findMany({ where: { tenantId: tenantA }, select: { id: true } });
       const alerts = await tx.alert.findMany({ where: { tenantId: tenantA }, select: { id: true } });
