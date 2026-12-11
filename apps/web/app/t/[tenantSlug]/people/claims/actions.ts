@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { auditRequest } from "../../../../../lib/audit-request";
 import { canApproveClaims, ClaimDecisionError, type ClaimErrorCode, decideClaim } from "../../../../../lib/join-claims";
 import { requireTenant } from "../../../../../lib/session";
 
@@ -27,6 +28,7 @@ export async function decideClaimAction(input: {
   if (input.decision !== "approve" && input.decision !== "reject") return { status: "error", code: "invalid_form" };
   const { user, membership, viewer, db } = await requireTenant(input.tenantSlug);
   if (!canApproveClaims(viewer)) return { status: "error", code: "forbidden" };
+  const request = await auditRequest();
   try {
     const result = await db((tx) =>
       decideClaim(tx, {
@@ -36,6 +38,7 @@ export async function decideClaimAction(input: {
         deciderPersonId: membership.personId,
         actorUserId: user.id,
         reason: typeof input.reason === "string" ? input.reason : null,
+        request,
       }),
     );
     revalidatePath(`/t/${input.tenantSlug}`, "layout");

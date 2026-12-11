@@ -288,7 +288,6 @@ model Person {
   invitationsSent Invitation[]     @relation("InvitationInviter")
   invitationsFor  Invitation[]     @relation("InvitationPerson")
   rosterImports   RosterImport[]
-  auditLogs       AuditLog[]
 
   // Academic record
   enrollments        Enrollment[]        @relation("EnrollmentStudent")
@@ -464,23 +463,36 @@ model RosterImport {
   @@map("roster_import")
 }
 
+/// Append-only (docs/adr/0002-audit-log-append-only.md): the app role holds SELECT, INSERT;
+/// a trigger refuses UPDATE, DELETE and TRUNCATE for every role, so even the owner cannot
+/// rewrite history. A row leaves only with its tenant (ON DELETE CASCADE from tenant).
+/// Written only through recordAudit (src/audit.ts), inside the mutation's own transaction.
 model AuditLog {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId      String   @map("tenant_id") @db.Uuid
+  /// Person who acted. A value, not a foreign key: the record must outlive the person.
   actorPersonId String?  @map("actor_person_id") @db.Uuid
   /// Auth identity of the actor (from app.user_id).
   actorUserId   String?  @map("actor_user_id") @db.Uuid
   action        String
   entityType    String   @map("entity_type")
   entityId      String?  @map("entity_id") @db.Uuid
-  data          Json?
+  /// The entity's relevant state before the mutation (null when it did not exist).
+  before        Json?
+  /// The entity's relevant state after the mutation.
+  after         Json?
+  /// Client address of the request, when known and well-formed.
+  ip            String?  @db.Inet
+  /// Correlates the row with the request (x-request-id, or one minted per action).
+  requestId     String?  @map("request_id")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// Kept for the every-table convention; can never differ from created_at (no UPDATE).
   updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  actor  Person? @relation(fields: [tenantId, actorPersonId], references: [tenantId, id], onDelete: NoAction)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
   @@index([tenantId, entityType, entityId])
   @@map("audit_log")
 }

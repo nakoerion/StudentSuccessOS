@@ -324,7 +324,7 @@ async function seedTenant(
       action: "tenant.seeded",
       entityType: "tenant",
       entityId: tenantId,
-      data: { persons: persons.length },
+      after: { persons: persons.length },
     },
   });
 

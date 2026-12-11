@@ -2,16 +2,22 @@
 
 import { redirect } from "next/navigation";
 
+import { auditRequest } from "../../lib/audit-request";
 import { acceptInvitationCode, claimRoleWithJoinCode, lookupCode, normaliseCode } from "../../lib/join";
 import { requireUser } from "../../lib/session";
 
-/** Step 1: a code was typed. Invitation -> grant now; join code -> pick a role. */
+/** Step 1: a code was typed. Invitation -> grant now (audited); join code -> pick a role. */
 export async function submitCodeAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const code = normaliseCode(formData.get("code"));
   const found = await lookupCode(code);
   if (found.kind === "invitation") {
-    const result = await acceptInvitationCode({ userId: user.id, name: user.name, email: user.email }, code);
+    const result = await acceptInvitationCode(
+      { userId: user.id, name: user.name, email: user.email },
+      code,
+      undefined,
+      await auditRequest(),
+    );
     if (result.ok) redirect(`/t/${result.slug}`);
     redirect(`/join?error=${result.error}`);
   }
@@ -19,7 +25,7 @@ export async function submitCodeAction(formData: FormData): Promise<void> {
   redirect(`/join?error=${found.kind === "used" ? "code_used" : "invalid_code"}`);
 }
 
-/** Step 2: role chosen for a join code -> pending claim. */
+/** Step 2: role chosen for a join code -> pending claim (audited). */
 export async function claimRoleAction(formData: FormData): Promise<void> {
   const user = await requireUser();
   const code = normaliseCode(formData.get("code"));
@@ -31,6 +37,8 @@ export async function claimRoleAction(formData: FormData): Promise<void> {
     { userId: user.id, name, email: user.email },
     code,
     formData.get("role"),
+    undefined,
+    await auditRequest(),
   );
   if (result.ok) redirect("/join?claimed=1");
   redirect(

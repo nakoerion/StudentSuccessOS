@@ -6,7 +6,7 @@
  * Every function takes a TenantTx from withTenant, so RLS bounds it to one school: a
  * claim id from another school simply is not found.
  */
-import type { TenantTx } from "@ssos/db";
+import { type AuditRequest, recordAudit, type TenantTx } from "@ssos/db";
 
 import type { Viewer } from "./access";
 
@@ -71,6 +71,8 @@ export interface DecideClaimInput {
   deciderPersonId: string;
   actorUserId: string;
   reason?: string | null;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
 }
 
 export interface DecideClaimResult {
@@ -83,7 +85,7 @@ export interface DecideClaimResult {
 /**
  * Approve -> the assignment becomes active (the person is now a member at the claimed
  * role); reject -> marked rejected, no membership. Each real change writes exactly one
- * `event` row in the same transaction. The status flip is conditional on "pending", so two
+ * `event` row and exactly one `audit_log` row in the same transaction. The status flip is conditional on "pending", so two
  * concurrent approvals change it once; a repeat approval is a no-op, not an error.
  */
 export async function decideClaim(tx: TenantTx, input: DecideClaimInput): Promise<DecideClaimResult> {
@@ -119,6 +121,17 @@ export async function decideClaim(tx: TenantTx, input: DecideClaimInput): Promis
       entityId: claim.id,
       payload: { role: claim.role.key, ...(reason ? { reason } : {}), claimedAt: claim.claimedAt?.toISOString() ?? null },
     },
+  });
+  await recordAudit(tx, {
+    tenantId: input.tenantId,
+    actorPersonId: input.deciderPersonId,
+    actorUserId: input.actorUserId,
+    action: input.decision === "approve" ? "join_claim.approved" : "join_claim.rejected",
+    entityType: "role_assignment",
+    entityId: claim.id,
+    before: { status: "pending", role: claim.role.key, personId: claim.personId },
+    after: { status: target, role: claim.role.key, personId: claim.personId, decidedAt: now.toISOString(), reason },
+    request: input.request,
   });
   return { claimId: claim.id, status: target, changed: true };
 }

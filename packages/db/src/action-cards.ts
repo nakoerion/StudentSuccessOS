@@ -26,10 +26,12 @@
  *             sitting on a band boundary is a weak signal.
  *
  * Every card mutation writes exactly one `event` row in the same transaction
- * (action_card.proposed | .expired | .approved | .edited | .dismissed).
+ * (action_card.proposed | .expired | .approved | .edited | .dismissed). A human decision
+ * also writes exactly one `audit_log` row (recordAudit) in that transaction, beside the event.
  */
 import { Prisma, type PrismaClient, type RiskBand, type StudentTrack } from "@prisma/client";
 
+import { type AuditRequest, recordAudit } from "./audit";
 import type { BandThresholds, RiskFactorResult, RiskScoreView } from "./risk-model";
 
 type Db = Prisma.TransactionClient;
@@ -301,6 +303,8 @@ export interface DecideActionCardInput {
   note?: string | null;
   /** approve: optional dates; edit: at least one change (track and/or dates). */
   edits?: TrackEdits;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
   /** Clock (tests). */
   now?: Date;
 }
@@ -373,6 +377,16 @@ export function decideActionCard(db: PrismaClient | Db, input: DecideActionCardI
       await tx.event.create({
         data: { tenantId, type: "action_card.dismissed", ...actor, subjectPersonId: card.subjectPersonId, entityType: "action_card", entityId: card.id, payload: { cardType: card.type, note } },
       });
+      await recordAudit(tx, {
+        tenantId,
+        ...actor,
+        action: "action_card.dismissed",
+        entityType: "action_card",
+        entityId: card.id,
+        before: { status: card.status, cardType: card.type, subjectPersonId: card.subjectPersonId },
+        after: { status: "dismissed", note },
+        request: input.request,
+      });
       return { actionCardId: card.id, status: "dismissed", trackAssignment: null, supersededTrackAssignmentId: null };
     }
 
@@ -442,6 +456,30 @@ export function decideActionCard(db: PrismaClient | Db, input: DecideActionCardI
         },
         evidenceRefs: [{ type: "track_assignment", id: created.id }],
       },
+    });
+    await recordAudit(tx, {
+      tenantId,
+      ...actor,
+      action: `action_card.${status}`,
+      entityType: "action_card",
+      entityId: card.id,
+      before: {
+        status: card.status,
+        cardType: card.type,
+        subjectPersonId: card.subjectPersonId,
+        proposedTrack: proposed.track,
+        track: current?.track ?? null,
+        trackAssignmentId: current?.id ?? null,
+      },
+      after: {
+        status,
+        track,
+        trackAssignmentId: created.id,
+        effectiveDate: applied.effectiveDate,
+        reviewDate: applied.reviewDate,
+        note,
+      },
+      request: input.request,
     });
     return {
       actionCardId: card.id,
