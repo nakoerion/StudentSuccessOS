@@ -128,7 +128,7 @@ describe("audit coverage: every mutation entry point is accounted for", () => {
   });
 
   it("every AUDITED server action passes this request's address and id to its service", () => {
-    for (const key of Object.keys(AUDITED)) {
+    for (const key of Object.keys(AUDITED).filter((k) => k.startsWith("action:"))) {
       const [, path, fn] = /^action:(.+)#(\w+)$/.exec(key)!;
       const body = functionBody(readFileSync(join(WEB, path!), "utf8"), fn!);
       expect(body, key).toMatch(/auditRequest\(\)/);
