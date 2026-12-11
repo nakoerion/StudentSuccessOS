@@ -16,13 +16,15 @@
  * week of the tenant's local date; `nudge` is unique on (goal, week_start) and week_start
  * must be a Monday) — the job may run any number of times a week.
  *
- * Every mutation writes exactly one `event` row in the same transaction:
- * goal.created | goal.activated | goal.cancelled | goal.progress_recorded | goal.achieved | goal.missed |
- * nudge.sent.
+ * Every mutation writes exactly one `event` row in the same transaction
+ * (goal.created | goal.activated | goal.cancelled | goal.progress_recorded | goal.achieved |
+ * goal.missed | nudge.sent) and one `audit_log` row beside it: a person's create, activate or
+ * cancel as source "user", the engine's own progress, achievement and nudge as source "job".
  * Works on the owner client or the app role inside `withTenant`.
  */
 import { Prisma, type GoalStatus, type PrismaClient } from "@prisma/client";
 
+import { type AuditOrigin, recordAudit } from "./audit";
 import { type Db, DAY_MS, dateOnly, findPerson, hasActiveRole, inTx, isoDate, isoWeekStart, isUuid, latestRisk, localDate, parseIsoDate, STAFF_ROLES } from "./success-common";
 
 const Decimal = Prisma.Decimal;
@@ -343,12 +345,16 @@ export interface GoalProgressResult {
  * tenant's. Per goal at most one write and one event. `source` is stored on the sample
  * (event topic or "nightly").
  */
-export function recomputeGoalProgress(db: PrismaClient | Db, input: { tenantId: string; studentPersonId?: string; source?: string; now?: Date }): Promise<GoalProgressResult> {
+export function recomputeGoalProgress(
+  db: PrismaClient | Db,
+  input: { tenantId: string; studentPersonId?: string; source?: string; now?: Date; audit?: AuditOrigin },
+): Promise<GoalProgressResult> {
   return inTx(
     db,
     async (tx) => {
       const { tenantId } = input;
       const now = input.now ?? new Date();
+      const origin: AuditOrigin = input.audit ?? { source: "job" };
       const today = dateOnly(now);
       const out: GoalProgressResult = { goals: 0, recorded: 0, achieved: 0, missed: 0, unchanged: 0 };
       if (input.studentPersonId !== undefined && !isUuid(input.studentPersonId)) return out;
@@ -384,6 +390,30 @@ export function recomputeGoalProgress(db: PrismaClient | Db, input: { tenantId: 
                 payload: { metric, value: value.toNumber(), progressPct: pct.toNumber(), target: g.target.toNumber(), status, statusChanged: status !== "active", source: input.source ?? null },
               },
             });
+            const progress = { metric, value: value.toNumber(), progressPct: pct.toNumber(), target: g.target.toNumber(), source: input.source ?? null };
+            const previous = { value: last?.value.toNumber() ?? null, progressPct: last?.progressPct.toNumber() ?? null, status: "active" };
+            if (sample) {
+              await recordAudit(tx, {
+                tenantId,
+                ...origin,
+                action: "goal_progress.recorded",
+                entityType: "goal_progress",
+                entityId: sample.id,
+                before: previous,
+                after: { ...progress, goalId: g.id, subjectPersonId: g.studentPersonId },
+              });
+            }
+            if (status !== "active") {
+              await recordAudit(tx, {
+                tenantId,
+                ...origin,
+                action: `goal.${status}`,
+                entityType: "goal",
+                entityId: g.id,
+                before: { status: "active", ...previous },
+                after: { status, ...progress },
+              });
+            }
             if (sample) out.recorded += 1;
             if (status === "achieved") out.achieved += 1;
             if (status === "missed") out.missed += 1;
@@ -395,6 +425,15 @@ export function recomputeGoalProgress(db: PrismaClient | Db, input: { tenantId: 
         if (status === "missed") {
           await tx.goal.update({ where: { id: g.id }, data: { status } });
           await tx.event.create({ data: { ...base, type: "goal.missed", payload: { metric, value: null, target: g.target.toNumber(), reason: "deadline_passed_without_data", source: input.source ?? null } } });
+          await recordAudit(tx, {
+            tenantId,
+            ...origin,
+            action: "goal.missed",
+            entityType: "goal",
+            entityId: g.id,
+            before: { status: "active", metric, deadline: isoDate(g.deadline) },
+            after: { status: "missed", metric, value: null, target: g.target.toNumber(), reason: "deadline_passed_without_data" },
+          });
           out.missed += 1;
           continue;
         }
@@ -422,8 +461,9 @@ export interface WeeklyNudgeResult {
  * (tenant, goal, week_start) makes it exactly one per goal per week however often it runs.
  * Each created nudge writes one event `nudge.sent` (in-app: delivered when created).
  */
-export async function sendWeeklyGoalNudges(db: PrismaClient | Db, input: { tenantId?: string; now?: Date } = {}): Promise<WeeklyNudgeResult> {
+export async function sendWeeklyGoalNudges(db: PrismaClient | Db, input: { tenantId?: string; now?: Date; audit?: AuditOrigin } = {}): Promise<WeeklyNudgeResult> {
   const now = input.now ?? new Date();
+  const origin: AuditOrigin = input.audit ?? { source: "job" };
   const goals = await db.goal.findMany({
     where: { status: "active", ...(input.tenantId ? { tenantId: input.tenantId } : {}) },
     select: { id: true, tenantId: true, studentPersonId: true, title: true, metric: true, target: true, deadline: true, tenant: { select: { timezone: true } } },
@@ -448,6 +488,15 @@ export async function sendWeeklyGoalNudges(db: PrismaClient | Db, input: { tenan
       if (!id) return false;
       await tx.event.create({
         data: { tenantId: g.tenantId, type: "nudge.sent", subjectPersonId: g.studentPersonId, entityType: "nudge", entityId: id, payload: { goalId: g.id, weekStart: isoDate(weekStart), channel: "in_app" } },
+      });
+      await recordAudit(tx, {
+        tenantId: g.tenantId,
+        ...origin,
+        action: "nudge.sent",
+        entityType: "nudge",
+        entityId: id,
+        before: null,
+        after: { goalId: g.id, subjectPersonId: g.studentPersonId, weekStart: isoDate(weekStart), channel: "in_app", messageKey: payload.messageKey },
       });
       return true;
     });
