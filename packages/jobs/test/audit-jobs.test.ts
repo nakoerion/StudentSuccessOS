@@ -112,6 +112,7 @@ describe("audit: a student topic leaves one audit row per write, beside exactly 
       const ids = [...cards, ...alerts, ...samples].map((x) => x.id);
       return {
         res,
+        student: students[0]!,
         cards: cards.map((c) => c.id),
         alerts: alerts.map((a) => a.id),
         samples: samples.map((s) => s.id),
@@ -131,7 +132,7 @@ describe("audit: a student topic leaves one audit row per write, beside exactly 
     expect(card.after).toMatchObject({ status: "proposed", cardType: "track_transition", track: "support", fromTrack: null, score: 75, band: "critical" });
     const opened = r.audits.filter((a) => a.action === "alert.opened");
     expect(opened.map((a) => (a.after as { ruleKey: string }).ruleKey).sort()).toEqual(["risk_critical", "risk_high"]);
-    expect(opened[0]!.after).toMatchObject({ state: "open", assigneeRole: "teacher", escalationLevel: 0, subjectPersonId: r.res.studentPersonId });
+    expect(opened[0]!.after).toMatchObject({ state: "open", assigneeRole: "teacher", escalationLevel: 0, subjectPersonId: r.student });
     expect(opened[0]!.before).toBeNull();
     const sample = r.audits.find((a) => a.action === "goal_progress.recorded")!;
     expect(sample).toMatchObject({ entityType: "goal_progress", entityId: r.samples[0] });
@@ -305,6 +306,6 @@ describe("audit: the job entry points the ADR leaves unaudited", () => {
     expect(r.res.published).toBeGreaterThanOrEqual(1);
     expect(r.published).toContain(r.ev.id);
     expect(r.after).toBe(r.before);
-    expect(["student.graded", "attendance.marked", "submission.late", "note.created"].map(studentQueueFor)).toHaveLength(4);
+    expect(["student.graded", "attendance.marked", "submission.late", "note.created"].map((t) => studentQueueFor(t as DomainEvent))).toHaveLength(4);
   });
 });
