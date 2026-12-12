@@ -340,6 +340,17 @@ async function seedTenant(
   };
 }
 
+/**
+ * How long the one seed transaction may run. The whole seed is a single interactive
+ * transaction, so this budget is the time it takes to write both demo schools: seconds against
+ * a local Postgres, minutes against a hosted one over the network. Raise it when seeding a
+ * remote database: `SSOS_SEED_TX_TIMEOUT_MS=900000 pnpm db:seed`.
+ */
+export function seedTransactionTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = Number(env.SSOS_SEED_TX_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw >= 1_000 ? raw : 120_000;
+}
+
 export async function seed(client: PrismaClient): Promise<void> {
   const mastery: { tenantId: string; rows: DemoMasteryRow[] }[] = [];
   // Passwords live in Supabase Auth: run `pnpm auth:seed` after this to create
@@ -371,7 +382,7 @@ export async function seed(client: PrismaClient): Promise<void> {
         update: { displayName: null },
       });
     },
-    { timeout: 120_000 },
+    { timeout: seedTransactionTimeoutMs() },
   );
   // Synthetic tutor mastery lives in sso-ai's own database: written only for demos that
   // name it (SSOS_SEED_SUCCESS_DEMO=1 + SSOS_SEED_AI_DATABASE_URL).
