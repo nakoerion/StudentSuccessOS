@@ -30,7 +30,25 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 import type { AttendanceMethod, AttendanceStatus, Prisma, PrismaClient } from "@prisma/client";
 
+import { type AuditRequest, recordAudit } from "./audit";
+
 type Db = Prisma.TransactionClient;
+
+/** One audit row per mark written: a mark is new, so `before` is null. */
+function auditMark(db: Db, mark: AttendanceView, actor: { personId: string | null; userId: string | null; request?: AuditRequest | null }) {
+  const { id, tenantId, ...after } = mark;
+  return recordAudit(db, {
+    tenantId,
+    actorPersonId: actor.personId,
+    actorUserId: actor.userId,
+    action: "attendance.recorded",
+    entityType: "attendance_event",
+    entityId: id,
+    before: null,
+    after,
+    request: actor.request,
+  });
+}
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
 
@@ -405,6 +423,8 @@ export interface MarkAttendanceFromGridOptions {
   timetableSlotId?: string | null;
   recordedByPersonId?: string | null;
   actorUserId?: string | null;
+  /** Client address and request id for the audit rows. */
+  request?: AuditRequest | null;
 }
 
 /**
@@ -459,21 +479,21 @@ export function markAttendanceFromGrid(
 
     const out: AttendanceView[] = [];
     for (const { r, status, enrollmentId } of plan) {
-      out.push(
-        await insertOne(tx, {
-          tenantId,
-          enrollmentId,
-          studentPersonId: r.studentPersonId,
-          classSectionId: section.id,
-          timetableSlotId: slotId,
-          date: day,
-          status,
-          method: "grid",
-          recordedByPersonId: opts.recordedByPersonId ?? null,
-          actorUserId: opts.actorUserId ?? null,
-          comment: r.comment?.trim() || null,
-        }),
-      );
+      const mark = await insertOne(tx, {
+        tenantId,
+        enrollmentId,
+        studentPersonId: r.studentPersonId,
+        classSectionId: section.id,
+        timetableSlotId: slotId,
+        date: day,
+        status,
+        method: "grid",
+        recordedByPersonId: opts.recordedByPersonId ?? null,
+        actorUserId: opts.actorUserId ?? null,
+        comment: r.comment?.trim() || null,
+      });
+      await auditMark(tx, mark, { personId: opts.recordedByPersonId ?? null, userId: opts.actorUserId ?? null, request: opts.request });
+      out.push(mark);
     }
     return out;
   });
@@ -524,6 +544,8 @@ export interface MarkAttendanceFromQrOptions {
   key?: Buffer;
   now?: number;
   actorUserId?: string | null;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
 }
 
 /**
@@ -558,7 +580,7 @@ export async function markAttendanceFromQr(
       : null;
     if (!enrollment)
       throw new AttendanceError("not_enrolled", `student ${studentPersonId} is not actively enrolled in the slot's section`);
-    return recordInTx(tx, {
+    const mark = await recordInTx(tx, {
       tenantId,
       enrollmentId: enrollment.id,
       studentPersonId,
@@ -569,6 +591,8 @@ export async function markAttendanceFromQr(
       recordedByPersonId: studentPersonId,
       actorUserId: opts.actorUserId ?? null,
     });
+    await auditMark(tx, mark, { personId: studentPersonId, userId: opts.actorUserId ?? null, request: opts.request });
+    return mark;
   });
 }
 

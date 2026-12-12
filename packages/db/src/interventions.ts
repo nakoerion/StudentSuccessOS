@@ -22,9 +22,33 @@
  */
 import { Prisma, type InterventionOutcome, type InterventionSeverity, type InterventionStatus, type InterventionTaskStatus, type PrismaClient } from "@prisma/client";
 
+import { type AuditRequest, recordAudit } from "./audit";
 import { type Db, DAY_MS, dateOnly, findPerson, hasActiveRole, inTx, isoDate, isUuid, latestRisk, parseIsoDate, STAFF_ROLES } from "./success-common";
 
 const Decimal = Prisma.Decimal;
+
+/** The audited state of an intervention: what a reviewer needs to see change. */
+const ivState = (iv: {
+  status: InterventionStatus;
+  severity: InterventionSeverity;
+  ownerPersonId: string | null;
+  startedOn: Date | null;
+  endedOn: Date | null;
+  riskBefore: Prisma.Decimal | null;
+  riskAfter: Prisma.Decimal | null;
+  outcome: InterventionOutcome | null;
+  outcomeNote: string | null;
+}) => ({
+  status: iv.status,
+  severity: iv.severity,
+  ownerPersonId: iv.ownerPersonId,
+  startedOn: iv.startedOn ? isoDate(iv.startedOn) : null,
+  endedOn: iv.endedOn ? isoDate(iv.endedOn) : null,
+  riskBefore: iv.riskBefore?.toString() ?? null,
+  riskAfter: iv.riskAfter?.toString() ?? null,
+  outcome: iv.outcome,
+  outcomeNote: iv.outcomeNote,
+});
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
 
@@ -187,6 +211,8 @@ export interface CreateInterventionInput {
   /** Extra (ad hoc) or replacement tasks; with a template they are appended. */
   tasks?: NewInterventionTask[];
   now?: Date;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
 }
 
 /**
@@ -279,6 +305,25 @@ export function createIntervention(db: PrismaClient | Db, input: CreateIntervent
         ],
       },
     });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: actor,
+      actorUserId: input.actorUserId ?? null,
+      action: "intervention.created",
+      entityType: "intervention",
+      entityId: created.id,
+      before: null,
+      after: {
+        ...ivState(created),
+        studentPersonId: student.id,
+        templateKey: template?.key ?? null,
+        type,
+        alertId: input.alertId ?? null,
+        actionCardId: input.actionCardId ?? null,
+        tasks: tasks.map((t) => ({ title: t.title, dueOn: t.dueOn ? isoDate(t.dueOn) : null, assigneePersonId: t.assigneePersonId })),
+      },
+      request: input.request,
+    });
     return { intervention: created, tasks: tasks.length, riskScoreId: risk?.id ?? null };
   });
 }
@@ -291,6 +336,8 @@ export interface InterventionActionInput {
   actorPersonId: string;
   actorUserId?: string | null;
   now?: Date;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
 }
 
 /** planned → active (started_on = startOn or today). One event `intervention.started`. */
@@ -315,6 +362,17 @@ export function startIntervention(db: PrismaClient | Db, input: InterventionActi
         entityId: iv.id,
         payload: { startedOn: isoDate(startedOn) },
       },
+    });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: actor,
+      actorUserId: input.actorUserId ?? null,
+      action: "intervention.started",
+      entityType: "intervention",
+      entityId: iv.id,
+      before: ivState(iv),
+      after: ivState(updated),
+      request: input.request,
     });
     return updated;
   });
@@ -377,6 +435,17 @@ export function closeIntervention(db: PrismaClient | Db, input: CloseInterventio
         evidenceRefs: risk ? [{ type: "risk_score", id: risk.id }] : [],
       },
     });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: actor,
+      actorUserId: input.actorUserId ?? null,
+      action: `intervention.${to}`,
+      entityType: "intervention",
+      entityId: iv.id,
+      before: ivState(iv),
+      after: { ...ivState(updated), derivedOutcome: derived },
+      request: input.request,
+    });
     return updated;
   });
 }
@@ -417,12 +486,26 @@ export function addInterventionTask(db: PrismaClient | Db, input: InterventionAc
         payload: { interventionId: iv.id, title, dueOn: dueOn ? isoDate(dueOn) : null, assigneePersonId: assignee },
       },
     });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: actor,
+      actorUserId: input.actorUserId ?? null,
+      action: "intervention_task.created",
+      entityType: "intervention_task",
+      entityId: task.id,
+      before: null,
+      after: { interventionId: iv.id, sequence: task.sequence, title, dueOn: dueOn ? isoDate(dueOn) : null, assigneePersonId: assignee, status: task.status },
+      request: input.request,
+    });
     return task;
   });
 }
 
 /** Change a task's status (done stamps completed_at). One event `intervention_task.updated`. */
-export function setInterventionTaskStatus(db: PrismaClient | Db, input: { tenantId: string; taskId: string; status: InterventionTaskStatus; actorPersonId: string; actorUserId?: string | null; now?: Date }) {
+export function setInterventionTaskStatus(
+  db: PrismaClient | Db,
+  input: { tenantId: string; taskId: string; status: InterventionTaskStatus; actorPersonId: string; actorUserId?: string | null; now?: Date; request?: AuditRequest | null },
+) {
   return inTx(db, async (tx) => {
     const { tenantId } = input;
     const now = input.now ?? new Date();
@@ -449,6 +532,17 @@ export function setInterventionTaskStatus(db: PrismaClient | Db, input: { tenant
         entityId: task.id,
         payload: { interventionId: iv.id, from: task.status, to: input.status },
       },
+    });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: actor.id,
+      actorUserId: input.actorUserId ?? null,
+      action: "intervention_task.updated",
+      entityType: "intervention_task",
+      entityId: task.id,
+      before: { status: task.status, completedAt: task.completedAt?.toISOString() ?? null },
+      after: { status: updated.status, completedAt: updated.completedAt?.toISOString() ?? null },
+      request: input.request,
     });
     return updated;
   });

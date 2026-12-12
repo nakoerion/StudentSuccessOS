@@ -248,7 +248,8 @@ describe("audit: goal progress and achievement are audited with the value that m
       return {
         goal,
         sampleId: samples[0]!.id,
-        goalAudits: await tx.auditLog.findMany({ where: { tenantId: tenantA, entityType: "goal", entityId: goal.id }, orderBy: { createdAt: "asc" } }),
+        // The job's rows only: createGoal's own goal.created row is the advisor's (source "user").
+        goalAudits: await tx.auditLog.findMany({ where: { tenantId: tenantA, entityType: "goal", entityId: goal.id, source: "job" }, orderBy: { createdAt: "asc" } }),
         sampleAudits: await auditsOf(tx, [samples[0]!.id]),
         final: await tx.goal.findUniqueOrThrow({ where: { id: goal.id }, select: { status: true } }),
       };

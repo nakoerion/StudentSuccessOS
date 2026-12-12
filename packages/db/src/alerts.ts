@@ -28,7 +28,7 @@
  */
 import { Prisma, type AlertSeverity, type AlertState, type PrismaClient } from "@prisma/client";
 
-import { type AuditOrigin, recordAudit } from "./audit";
+import { type AuditOrigin, type AuditRequest, recordAudit } from "./audit";
 import type { RiskScoreView } from "./risk-model";
 import { type Db, findPerson, hasActiveRole, inTx, isUuid, MINUTE_MS, STAFF_ROLES } from "./success-common";
 import type { EscalationRole, EscalationStep } from "./success-defaults";
@@ -277,7 +277,17 @@ export interface AlertActionInput {
   actorUserId?: string | null;
   note?: string | null;
   now?: Date;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
 }
+
+const alertState = (a: { state: string; escalationLevel: number; assigneeRole: string | null; dueAt: Date | null; resolvedAt?: Date | null }) => ({
+  state: a.state,
+  escalationLevel: a.escalationLevel,
+  assigneeRole: a.assigneeRole,
+  dueAt: a.dueAt?.toISOString() ?? null,
+  resolvedAt: a.resolvedAt?.toISOString() ?? null,
+});
 
 /**
  * Record an acknowledgement: state → acknowledged, the SLA timer stops (due_at cleared),
@@ -312,6 +322,17 @@ export function acknowledgeAlert(db: PrismaClient | Db, input: AlertActionInput)
         payload: { ruleKey: alert.rule.key, role, level: alert.escalationLevel, overdue: alert.dueAt !== null && alert.dueAt <= now, note: note ?? null },
       },
     });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: input.personId,
+      actorUserId: input.actorUserId ?? null,
+      action: "alert.acknowledged",
+      entityType: "alert",
+      entityId: alert.id,
+      before: alertState(alert),
+      after: { ...alertState(updated), acknowledgement: ack as unknown as Prisma.InputJsonValue },
+      request: input.request,
+    });
     return updated;
   });
 }
@@ -337,6 +358,17 @@ async function closeAlert(db: PrismaClient | Db, input: AlertActionInput, to: "r
         entityId: alert.id,
         payload: { ruleKey: alert.rule.key, reason: "manual", fromState: alert.state, note },
       },
+    });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: input.personId,
+      actorUserId: input.actorUserId ?? null,
+      action: `alert.${to}`,
+      entityType: "alert",
+      entityId: alert.id,
+      before: alertState(alert),
+      after: { ...alertState(updated), note },
+      request: input.request,
     });
     return updated;
   });

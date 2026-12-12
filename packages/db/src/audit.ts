@@ -34,6 +34,9 @@ export type AuditSource = "user" | "job" | "system";
 export interface AuditOrigin {
   source: AuditSource;
   request?: AuditRequest | null;
+  /** The person whose request caused the work (a user-triggered recompute); null for a job. */
+  actorPersonId?: string | null;
+  actorUserId?: string | null;
 }
 
 export interface AuditEntry {
