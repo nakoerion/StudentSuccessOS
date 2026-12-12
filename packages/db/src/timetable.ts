@@ -27,6 +27,8 @@
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
 
+import { type AuditOrigin, recordAudit } from "./audit";
+
 type Db = Prisma.TransactionClient;
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
@@ -221,6 +223,8 @@ export interface CreateTimetableSlotInput {
   /** "HH:MM" or "HH:MM:SS", 24h. */
   startsAt: string;
   endsAt: string;
+  /** Who created it, for the audit row. Default: source "user" with no actor (a script passes "system"). */
+  origin?: AuditOrigin;
 }
 
 export interface TimetableSlotView {
@@ -390,7 +394,7 @@ async function createInTx(db: Db, input: CreateTimetableSlotInput): Promise<Time
       endsAt: dateOfTime(slot.end),
     },
   });
-  return {
+  const view: TimetableSlotView = {
     id: row.id,
     tenantId: row.tenantId,
     classSectionId: row.classSectionId,
@@ -401,6 +405,20 @@ async function createInTx(db: Db, input: CreateTimetableSlotInput): Promise<Time
     startsAt: timeOfDate(row.startsAt),
     endsAt: timeOfDate(row.endsAt),
   };
+  const origin = input.origin ?? { source: "user" as const };
+  await recordAudit(db, {
+    tenantId: row.tenantId,
+    source: origin.source,
+    actorPersonId: origin.actorPersonId ?? null,
+    actorUserId: origin.actorUserId ?? null,
+    request: origin.request ?? null,
+    action: "timetable_slot.created",
+    entityType: "timetable_slot",
+    entityId: row.id,
+    before: null,
+    after: { ...view },
+  });
+  return view;
 }
 
 /**

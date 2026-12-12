@@ -21,6 +21,7 @@
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
 
+import type { AuditOrigin } from "./audit";
 import {
   createTimetableSlot,
   roomKey,
@@ -151,6 +152,8 @@ export interface TimetableImportOptions {
   academicYearId?: string;
   /** Optional room allow-list (trimmed, case-insensitive). When omitted any room is accepted. */
   rooms?: readonly string[];
+  /** Who ran the import: one audit row per slot created (never one per cell or per rejected row). */
+  origin?: AuditOrigin;
 }
 
 /** Whole-file problems (missing header columns, no academic year). */
@@ -299,6 +302,7 @@ async function importInTx(db: Db, csv: string, opts: TimetableImportOptions): Pr
         dayOfWeek: day,
         startsAt: values.start,
         endsAt: values.end,
+        ...(opts.origin ? { origin: opts.origin } : {}),
       });
       report.accepted.push({ line: rec.line, slotId: slot.id, values });
     } catch (e) {

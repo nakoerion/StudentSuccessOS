@@ -16,8 +16,11 @@ import { issueAttendanceQr, markAttendanceFromGrid, markAttendanceFromQr } from 
 import { createGoal, setGoalStatus } from "../src/goals";
 import { recordGradeEntry } from "../src/gradebook";
 import { addInterventionTask, closeIntervention, createIntervention, setInterventionTaskStatus, startIntervention } from "../src/interventions";
+import { prismaOutboxStore } from "../src/outbox-store";
 import { writeRiskModelConfig } from "../src/risk-model";
+import { runSetupWizard } from "../src/setup-wizard";
 import { createTimetableSlot } from "../src/timetable";
+import { importTimetableCsv } from "../src/timetable-import";
 import { ownerClient, Rollback, TENANT_A } from "./helpers";
 
 type Tx = Prisma.TransactionClient;
@@ -243,6 +246,77 @@ describe("audit: goals", () => {
       expect(activated.entityId).toBe(goal.id);
       expect(activated.before).toEqual({ status: "draft" });
       expect(activated.after).toEqual({ status: "active" });
+    });
+  });
+});
+
+describe("audit: setup wizard", () => {
+  it("a rerun writes exactly one setup_wizard.run row, source system, with the totals before and after", async () => {
+    await rolledBack(async (tx) => {
+      const r = req();
+      const out = await runSetupWizard(tx, { tenantId: TENANT_A, origin: { source: "system", request: r } });
+      const rows = await auditsFor(tx, r.requestId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ action: "setup_wizard.run", entityType: "academic_year", entityId: out.academicYearId, source: "system", actorPersonId: null });
+      // The demo year exists already: before is the year as it stood, after adds what this run created.
+      expect(rows[0]!.before).toMatchObject({ academicYearName: out.academicYearName, totals: { course: out.totals.course - out.created.course } });
+      expect(rows[0]!.after).toMatchObject({ academicYearName: out.academicYearName, packCode: out.packCode, created: out.created, totals: out.totals });
+    });
+  });
+});
+
+describe("audit: timetable", () => {
+  it("createTimetableSlot writes one timetable_slot.created; a CSV import writes one row per slot created, none for rejected rows", async () => {
+    await rolledBack(async (tx) => {
+      const s = await math10(tx);
+      const r = req();
+      const slot = await createTimetableSlot(tx, { tenantId: TENANT_A, classSectionId: s.id, teacherAssignmentId: s.taId, dayOfWeek: 6, startsAt: "08:00", endsAt: "08:45", origin: { source: "user", actorPersonId: s.teacher, request: r } });
+      const single = await auditsFor(tx, r.requestId);
+      expect(single).toHaveLength(1);
+      expect(single[0]).toMatchObject({ action: "timetable_slot.created", entityType: "timetable_slot", entityId: slot.id, actorPersonId: s.teacher, source: "user", ip: "203.0.113.7", before: null });
+      expect(single[0]!.after).toMatchObject({ classSectionId: s.id, dayOfWeek: 6, startsAt: "08:00", endsAt: "08:45" });
+
+      const sec = await tx.classSection.findUniqueOrThrow({ where: { id: s.id }, select: { code: true } });
+      const csv = ["day,start,end,course,section,room", `6,10:00,10:45,MATH-10,${sec.code},R1`, `6,11:00,11:45,MATH-10,${sec.code},R1`, `6,10:00,10:45,MATH-10,${sec.code},R1`, "9,10:00,10:45,MATH-10,X,R1"].join("\n");
+      const q = req();
+      const report = await importTimetableCsv(tx, csv, { tenantId: TENANT_A, origin: { source: "user", actorPersonId: s.teacher, request: q } });
+      expect(report.accepted).toHaveLength(2);
+      expect(report.rejected).toHaveLength(2);
+      const rows = await auditsFor(tx, q.requestId);
+      expect(rows).toHaveLength(2);
+      expect(rows.map((x) => x.entityId).sort()).toEqual(report.accepted.map((a) => a.slotId).sort());
+      for (const row of rows) expect(row).toMatchObject({ action: "timetable_slot.created", actorPersonId: s.teacher, before: null });
+    });
+  });
+});
+
+describe("audit: outbox", () => {
+  it("transition writes outbox.<state> with the state before and after; optOut writes one row per binding it changes", async () => {
+    await rolledBack(async (tx) => {
+      const person = (await math10(tx)).enrollments[0]!.studentPersonId;
+      const ext = `+3556900${Math.floor(Math.random() * 1e5)}`;
+      const binding = await tx.channelBinding.create({ data: { tenantId: TENANT_A, personId: person, channel: "whatsapp", externalId: ext, optInState: "opted_in", optedInAt: NOW } });
+      const ob = await tx.outbox.create({
+        data: { tenantId: TENANT_A, channel: "whatsapp", channelBindingId: binding.id, template: "alert.critical", locale: "sq", payload: {}, idempotencyKey: `audit-${randomUUID()}`, nextAttemptAt: NOW },
+      });
+      const r = req();
+      const store = prismaOutboxStore(tx, { source: "job", request: r });
+      expect(await store.transition(ob.id, { state: "queued", attempts: 0 }, { state: "sending", attempts: 1 })).toBe(true);
+      // A lost compare-and-set changes nothing and writes nothing.
+      expect(await store.transition(ob.id, { state: "queued", attempts: 0 }, { state: "sending", attempts: 1 })).toBe(false);
+      expect(await store.optOut("whatsapp", ext, NOW)).toBe(1);
+      expect(await store.optOut("whatsapp", ext, NOW)).toBe(0);
+      const rows = await auditsFor(tx, r.requestId);
+      expect(rows).toHaveLength(2);
+      for (const row of rows) expect(row).toMatchObject({ source: "job", actorPersonId: null });
+      const sending = one(rows, "outbox.sending");
+      expect(sending).toMatchObject({ entityType: "outbox", entityId: ob.id });
+      expect(sending.before).toMatchObject({ state: "queued", attempts: 0 });
+      expect(sending.after).toMatchObject({ state: "sending", attempts: 1 });
+      const optedOut = one(rows, "channel_binding.opted_out");
+      expect(optedOut).toMatchObject({ entityType: "channel_binding", entityId: binding.id });
+      expect(optedOut.before).toMatchObject({ optInState: "opted_in", optedOutAt: null });
+      expect(optedOut.after).toMatchObject({ optInState: "opted_out", optedOutAt: NOW.toISOString() });
     });
   });
 });

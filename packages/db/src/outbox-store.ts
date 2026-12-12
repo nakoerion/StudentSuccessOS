@@ -7,6 +7,7 @@
 import type { Channel, OutboxPatch, OutboxRecipient, OutboxRow, OutboxStore } from "@ssos/comms";
 import type { ChannelBinding, Outbox, Prisma } from "@prisma/client";
 
+import { type AuditOrigin, recordAudit } from "./audit";
 import type { TenantTx } from "./with-tenant";
 
 type Row = Outbox & { channelBinding: ChannelBinding | null };
@@ -19,7 +20,40 @@ function recipientOf(binding: ChannelBinding | null): OutboxRecipient | null {
   return binding ? { externalId: binding.externalId, optInState: binding.optInState, meta: asVariables(binding.meta) } : null;
 }
 
-export function prismaOutboxStore(tx: TenantTx): OutboxStore {
+const OUTBOX_AUDIT_SELECT = {
+  tenantId: true,
+  state: true,
+  attempts: true,
+  nextAttemptAt: true,
+  lastError: true,
+  providerMessageId: true,
+  sentAt: true,
+  deliveredAt: true,
+} satisfies Prisma.OutboxSelect;
+
+function outboxState(r: Prisma.OutboxGetPayload<{ select: typeof OUTBOX_AUDIT_SELECT }>): Prisma.InputJsonObject {
+  return {
+    state: r.state,
+    attempts: r.attempts,
+    nextAttemptAt: r.nextAttemptAt.toISOString(),
+    lastError: r.lastError,
+    providerMessageId: r.providerMessageId,
+    sentAt: r.sentAt?.toISOString() ?? null,
+    deliveredAt: r.deliveredAt?.toISOString() ?? null,
+  };
+}
+
+/**
+ * `origin` says who moved the row, for the audit trail. Default: source "job" (the dispatcher
+ * and the provider webhook run with no person behind them).
+ */
+export function prismaOutboxStore(tx: TenantTx, origin: AuditOrigin = { source: "job" }): OutboxStore {
+  const auditActor = {
+    source: origin.source,
+    actorPersonId: origin.actorPersonId ?? null,
+    actorUserId: origin.actorUserId ?? null,
+    request: origin.request ?? null,
+  };
   /** Rows addressed to a person rather than a binding use that person's binding on the channel. */
   async function toRow(r: Row): Promise<OutboxRow> {
     let binding = r.channelBinding;
@@ -57,6 +91,8 @@ export function prismaOutboxStore(tx: TenantTx): OutboxStore {
     },
 
     async transition(id, expected, patch: OutboxPatch) {
+      const prev = await tx.outbox.findFirst({ where: { id, state: expected.state, attempts: expected.attempts }, select: OUTBOX_AUDIT_SELECT });
+      if (!prev) return false;
       const { count } = await tx.outbox.updateMany({
         where: { id, state: expected.state, attempts: expected.attempts },
         data: {
@@ -69,7 +105,18 @@ export function prismaOutboxStore(tx: TenantTx): OutboxStore {
           ...(patch.deliveredAt ? { deliveredAt: patch.deliveredAt } : {}),
         },
       });
-      return count === 1;
+      if (count !== 1) return false;
+      const next = await tx.outbox.findUniqueOrThrow({ where: { id }, select: OUTBOX_AUDIT_SELECT });
+      await recordAudit(tx, {
+        ...auditActor,
+        tenantId: prev.tenantId,
+        action: `outbox.${patch.state}`,
+        entityType: "outbox",
+        entityId: id,
+        before: outboxState(prev),
+        after: outboxState(next),
+      });
+      return true;
     },
 
     async findByProviderMessageId(channel: Channel, providerMessageId: string) {
@@ -78,10 +125,24 @@ export function prismaOutboxStore(tx: TenantTx): OutboxStore {
     },
 
     async optOut(channel: Channel, externalId: string, at: Date) {
-      const { count } = await tx.channelBinding.updateMany({
-        where: { channel, externalId, optInState: { not: "opted_out" } },
-        data: { optInState: "opted_out", optedOutAt: at },
-      });
+      const where = { channel, externalId, optInState: { not: "opted_out" as const } };
+      const bindings = await tx.channelBinding.findMany({ where, select: { id: true, tenantId: true, personId: true, optInState: true, optedOutAt: true } });
+      let count = 0;
+      // One audit row per binding that actually changed (a repeat opt-out changes nothing and writes nothing).
+      for (const b of bindings) {
+        const r = await tx.channelBinding.updateMany({ where: { ...where, id: b.id }, data: { optInState: "opted_out", optedOutAt: at } });
+        if (r.count !== 1) continue;
+        count++;
+        await recordAudit(tx, {
+          ...auditActor,
+          tenantId: b.tenantId,
+          action: "channel_binding.opted_out",
+          entityType: "channel_binding",
+          entityId: b.id,
+          before: { channel, personId: b.personId, optInState: b.optInState, optedOutAt: b.optedOutAt?.toISOString() ?? null },
+          after: { channel, personId: b.personId, optInState: "opted_out", optedOutAt: at.toISOString() },
+        });
+      }
       return count;
     },
   };

@@ -26,6 +26,8 @@ import type { CountryPack, Locale } from "@ssos/country-packs";
 import { getCountryPack, isCountryCode, isLocale, packDefaultLocale } from "@ssos/country-packs";
 import type { Prisma, PrismaClient } from "@prisma/client";
 
+import { type AuditOrigin, recordAudit } from "./audit";
+
 type Db = Prisma.TransactionClient;
 type Names = Record<Locale, string>;
 
@@ -231,6 +233,8 @@ export interface SetupWizardOptions {
    * are stable across re-seeds). Default: Postgres gen_random_uuid().
    */
   newId?: (table: string, ...naturalKey: string[]) => string;
+  /** Who ran it. Default: source "system" (seed, admin script), no actor. */
+  origin?: AuditOrigin;
 }
 
 export const WIZARD_TABLES = [
@@ -485,6 +489,22 @@ export async function runSetupWizard(db: PrismaClient | Db, opts: SetupWizardOpt
     const { input, countryPackId } = await loadPlanInput(tx, opts);
     const plan = planAcademicYear(input);
     const applied = await applyPlan(tx, opts, plan, countryPackId);
+    // One audit row per run, not one per entity: the run's counts before and after. Rows are
+    // only ever inserted, so "before" is the totals minus what this run created.
+    const before = Object.fromEntries(WIZARD_TABLES.map((t) => [t, applied.totals[t] - applied.created[t]]));
+    const origin = opts.origin ?? { source: "system" as const };
+    await recordAudit(tx, {
+      tenantId: opts.tenantId,
+      source: origin.source,
+      actorPersonId: origin.actorPersonId ?? null,
+      actorUserId: origin.actorUserId ?? null,
+      request: origin.request ?? null,
+      action: "setup_wizard.run",
+      entityType: "academic_year",
+      entityId: applied.academicYearId,
+      before: applied.created.academicYear > 0 ? null : { academicYearName: applied.academicYearName, totals: before },
+      after: { academicYearName: applied.academicYearName, packCode: input.pack.code, created: applied.created, totals: applied.totals },
+    });
     return { ...applied, packCode: input.pack.code, placeholders: plan.placeholders, skippedUnits: plan.skippedUnits };
   };
   // An interactive-transaction client has no $transaction; a full client does.
