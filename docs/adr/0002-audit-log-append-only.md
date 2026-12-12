@@ -43,3 +43,27 @@ They stay separate tables and a mutation writes exactly one of each.
   reviewed in a PR, not a data edit.
 - Correcting a wrong audit row means appending a new row, never editing the old one.
 - No viewer yet: the rows are readable by the tenant's app role (RLS) and by the owner.
+
+## Amendment — S1.1 part 2 (jobs and services)
+Part 2 routed every remaining tenant writer through `recordAudit`; the not-yet-audited list in
+`apps/web/test/audit-coverage.test.ts` is empty. What it decided:
+1. **`audit_log.source` (`user|job|system`, migration `20261212000000`).** Jobs write
+   `source: "job"` and no actor: a job has no person behind it, and the column, not a null actor,
+   is what tells it apart from a request. A recompute a person's request triggers (a risk-model
+   config change) carries that request's origin and says `source: "user"`. Scripts and the seed
+   write `"system"`. The outbox store defaults to `"job"` (the dispatcher and provider webhooks).
+2. **`relay_cursor` is unaudited.** It is infrastructure: the relay only moves its cursor, and every
+   event it publishes was audited where it was written.
+3. **Tenantless `user_account` provisioning is unaudited.** Sign-in may create or stamp the global
+   account, which belongs to no tenant; `audit_log` is tenant-owned. The first tenant write that
+   follows (a claim or invitation acceptance) is audited.
+4. **A setup-wizard run is one row** (`setup_wizard.run`, entity the academic year, source
+   `"system"` by default), not one per entity it creates. `before` is the year's totals before the
+   run (null when the run created the year), `after` the totals plus what this run created. A
+   rerun that creates nothing still writes its one row.
+5. **A timetable CSV import is one row per slot created** (`timetable_slot.created`, before null),
+   never one per cell, and none for a rejected row. A single `createTimetableSlot` writes the same row.
+6. **Outbox moves are audited per change**: `outbox.<state>` for each successful
+   `transition` (before/after: state, attempts, timestamps, last error) and
+   `channel_binding.opted_out` for each binding an opt-out actually changes. A lost
+   compare-and-set or a repeat opt-out changes nothing and writes nothing.
