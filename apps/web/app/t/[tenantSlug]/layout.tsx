@@ -10,6 +10,7 @@ import { canOpenAssignments } from "../../../lib/assignments";
 import { canApproveClaims, countPendingClaims } from "../../../lib/join-claims";
 import { schoolName } from "../../../lib/person-name";
 import { getMemberships, requireTenant } from "../../../lib/session";
+import { briefIsHome, canOpenTeacherConsole } from "../../../lib/teacher";
 
 /** Country display name from the ISO code, in the viewer's language (data, not a branch). */
 function countryName(code: string, locale: string): string {
@@ -36,7 +37,9 @@ export default async function TenantLayout({
   const name = await db((tx) => schoolName(tx, viewer.personId, user.email));
 
   // Role-aware nav: only what the viewer can open. Every page re-checks on the server.
-  const nav: NavKey[] = ["dashboard"];
+  // A teacher's overview redirects to their brief, so they get the brief instead of both.
+  const nav: NavKey[] = briefIsHome(viewer) ? [] : ["dashboard"];
+  if (canOpenTeacherConsole(viewer)) nav.push("brief");
   if (rosterScope(viewer).kind !== "none") nav.push("people");
   if (canOpenAssignments(viewer)) nav.push("assignments");
   if (canViewSuccess(viewer)) nav.push("inbox");

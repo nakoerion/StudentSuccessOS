@@ -2,6 +2,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { ArrowRight, BookOpen, Clock, GraduationCap, LayoutGrid, Lock, UserPlus, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { StatePanel } from "../../../../components/page";
@@ -9,6 +10,7 @@ import { rosterScope } from "../../../../lib/access";
 import { schoolName } from "../../../../lib/person-name";
 import { dashboardCounts, listRoster, pendingClaimsCount } from "../../../../lib/roster";
 import { requireTenant } from "../../../../lib/session";
+import { briefIsHome } from "../../../../lib/teacher";
 
 type Params = Promise<{ tenantSlug: string }>;
 
@@ -28,6 +30,8 @@ const CARDS = [
 export default async function DashboardPage({ params }: { params: Params }) {
   const { tenantSlug } = await params;
   const { user, membership, viewer, db } = await requireTenant(tenantSlug);
+  // A teacher's home is their daily brief, not the school-wide counts.
+  if (briefIsHome(viewer)) redirect(`/t/${tenantSlug}/brief`);
   const t = await getTranslations("dashboard");
   const tPeople = await getTranslations("people");
   const scope = rosterScope(viewer);
