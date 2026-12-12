@@ -10,7 +10,7 @@
  * Logical properties only (start/end, ms/me, ps/pe), so the whole shell mirrors in Arabic.
  */
 import { cn } from "@ssos/ui";
-import { ArrowLeftRight, ChevronRight, ClipboardList, Gauge, GraduationCap, Grid3x3, Inbox, LayoutDashboard, Menu, PanelLeftClose, PanelLeftOpen, Users, X } from "lucide-react";
+import { ArrowLeftRight, CalendarCheck, ChevronRight, ClipboardList, Gauge, GraduationCap, Grid3x3, Inbox, LayoutDashboard, Menu, PanelLeftClose, PanelLeftOpen, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -18,10 +18,11 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { BrandMark } from "./brand";
 
-export type NavKey = "dashboard" | "people" | "assignments" | "inbox" | "mastery" | "tutor" | "aiUsage";
+export type NavKey = "dashboard" | "brief" | "people" | "assignments" | "inbox" | "mastery" | "tutor" | "aiUsage";
 
 const NAV: { key: NavKey; path: string; icon: typeof Inbox; also?: string[] }[] = [
   { key: "dashboard", path: "", icon: LayoutDashboard },
+  { key: "brief", path: "/brief", icon: CalendarCheck, also: ["/classes"] },
   { key: "people", path: "/people", icon: Users, also: ["/students"] },
   { key: "assignments", path: "/assignments", icon: ClipboardList },
   { key: "inbox", path: "/inbox", icon: Inbox },
@@ -32,6 +33,7 @@ const NAV: { key: NavKey; path: string; icon: typeof Inbox; also?: string[] }[] 
 
 const TESTID: Record<NavKey, string> = {
   dashboard: "nav-dashboard",
+  brief: "nav-brief",
   people: "nav-people",
   assignments: "nav-assignments",
   inbox: "nav-inbox",

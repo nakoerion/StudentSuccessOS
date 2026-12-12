@@ -83,6 +83,7 @@
   },
   "nav": {
     "dashboard": "Përmbledhje",
+    "brief": "Sot",
     "people": "Njerëzit",
     "assignments": "Detyrat",
     "switchSchool": "Ndrysho shkollën",
@@ -747,6 +748,61 @@
       "due_invalid": "Vendosni datën dhe orën e afatit.",
       "due_in_past": "Afati duhet të jetë në të ardhmen.",
       "unexpected": "Diçka shkoi keq dhe detyra nuk u ruajt. Provoni përsëri."
+    }
+  },
+  "teacher": {
+    "brief": {
+      "title": "Sot",
+      "subtitle": "Klasat tuaja për {day}."
+    },
+    "noClasses": {
+      "title": "Nuk keni klasa këtë vit",
+      "body": "Kur shkolla t'ju caktojë një klasë në orar, mësimet, regjistrat dhe nxënësit tuaj do të shfaqen këtu."
+    },
+    "lessons": {
+      "title": "Mësimet e sotme",
+      "emptyTitle": "Asnjë mësim në orar sot",
+      "emptyBody": "Nuk ka asgjë në orar për klasat tuaja sot. Nëse kjo është gabim, kërkojini administratorit të shkollës të kontrollojë orarin.",
+      "room": "Salla {room}"
+    },
+    "register": {
+      "taken": "Regjistri u plotësua",
+      "partial": "{recorded} nga {enrolled} të shënuar",
+      "not_taken": "Regjistri nuk është plotësuar",
+      "no_students": "Asnjë nxënës i regjistruar"
+    },
+    "registers": {
+      "title": "Regjistra për t'u plotësuar",
+      "noneTodayTitle": "Asnjë regjistër sot",
+      "noneTodayBody": "Nuk keni mësime në orar sot, prandaj nuk ka regjistër për të plotësuar.",
+      "doneTitle": "Të gjithë regjistrat e sotëm janë plotësuar",
+      "doneBody": "Çdo mësim i sotëm deri tani e ka të regjistruar frekuentimin."
+    },
+    "elevated": {
+      "title": "Nxënës për t'u ndjekur",
+      "subtitle": "Nxënës në klasat tuaja, rreziku i fundit i të cilëve është i lartë ose kritik.",
+      "noDataTitle": "Ende pa vlerësime rreziku",
+      "noDataBody": "Asnjë nga nxënësit tuaj nuk është vlerësuar ende, prandaj askush nuk mund të sinjalizohet. Kjo nuk do të thotë se të gjithë janë mirë.",
+      "noneTitle": "Asnjë nxënës në klasat tuaja nuk është në rrezik të lartë ose kritik",
+      "noneBody": "{scored} nga {students} nxënësit tuaj kanë vlerësim rreziku; asnjëri nuk është i lartë ose kritik.",
+      "unscored": "{count, plural, one {# nxënës nuk ka} other {# nxënës nuk kanë}} ende vlerësim rreziku dhe nuk u kontrolluan."
+    },
+    "classes": {
+      "title": "Klasat tuaja",
+      "students": "{count, plural, one {# nxënës} other {# nxënës}}"
+    },
+    "classView": {
+      "title": "Klasa",
+      "back": "Kthehu te sot",
+      "student": "Nxënësi",
+      "risk": "Niveli i rrezikut",
+      "attendance": "Frekuentimi në këtë klasë",
+      "notScored": "Ende pa vlerësim",
+      "noAttendance": "Asnjë frekuentim i regjistruar",
+      "marks": "{count, plural, one {# shënim} other {# shënime}}",
+      "noStudentsTitle": "Asnjë nxënës në këtë klasë",
+      "noStudentsBody": "Askush nuk është regjistruar ende në këtë klasë.",
+      "note": "Niveli i rrezikut është vlerësimi i fundit i nxënësit në gjithë shkollën. Vonesa llogaritet si prani; mungesat e justifikuara ulin gjithsesi përqindjen."
     }
   }
 }

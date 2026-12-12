@@ -83,6 +83,7 @@
   },
   "nav": {
     "dashboard": "Overview",
+    "brief": "Today",
     "people": "People",
     "assignments": "Assignments",
     "switchSchool": "Switch school",
@@ -747,6 +748,61 @@
       "due_invalid": "Enter a due date and time.",
       "due_in_past": "The due date must be in the future.",
       "unexpected": "Something went wrong and the assignment was not saved. Try again."
+    }
+  },
+  "teacher": {
+    "brief": {
+      "title": "Today",
+      "subtitle": "Your classes for {day}."
+    },
+    "noClasses": {
+      "title": "You have no classes this year",
+      "body": "When the school assigns you a class in the timetable, your lessons, registers and students appear here."
+    },
+    "lessons": {
+      "title": "Today's lessons",
+      "emptyTitle": "No lessons on the timetable today",
+      "emptyBody": "Nothing in the timetable for your classes today. If that is wrong, ask the school admin to check the timetable.",
+      "room": "Room {room}"
+    },
+    "register": {
+      "taken": "Register taken",
+      "partial": "{recorded} of {enrolled} marked",
+      "not_taken": "Register not taken",
+      "no_students": "No students enrolled"
+    },
+    "registers": {
+      "title": "Registers still to take",
+      "noneTodayTitle": "No registers today",
+      "noneTodayBody": "You have no timetabled lessons today, so there is no register to take.",
+      "doneTitle": "All of today's registers are taken",
+      "doneBody": "Every lesson so far today has its attendance recorded."
+    },
+    "elevated": {
+      "title": "Students to keep an eye on",
+      "subtitle": "Students in your classes whose latest risk band is high or critical.",
+      "noDataTitle": "No risk scores yet",
+      "noDataBody": "None of your students has been scored yet, so nobody can be flagged. This is not the same as everyone being fine.",
+      "noneTitle": "No student in your classes is high or critical",
+      "noneBody": "{scored} of your {students} students have a risk score; none of them is high or critical.",
+      "unscored": "{count, plural, one {# student has} other {# students have}} no risk score yet and could not be checked."
+    },
+    "classes": {
+      "title": "Your classes",
+      "students": "{count, plural, one {# student} other {# students}}"
+    },
+    "classView": {
+      "title": "Class",
+      "back": "Back to today",
+      "student": "Student",
+      "risk": "Risk band",
+      "attendance": "Attendance in this class",
+      "notScored": "Not scored yet",
+      "noAttendance": "No attendance recorded",
+      "marks": "{count, plural, one {# mark} other {# marks}}",
+      "noStudentsTitle": "No students in this class",
+      "noStudentsBody": "Nobody is enrolled in this class yet.",
+      "note": "Risk band is the student's latest score across the school. Attendance counts late as present; excused absences still count against the rate."
     }
   }
 }
