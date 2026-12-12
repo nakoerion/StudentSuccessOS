@@ -24,7 +24,7 @@
  */
 import { Prisma, type GoalStatus, type PrismaClient } from "@prisma/client";
 
-import { type AuditOrigin, recordAudit } from "./audit";
+import { type AuditOrigin, type AuditRequest, recordAudit } from "./audit";
 import { type Db, DAY_MS, dateOnly, findPerson, hasActiveRole, inTx, isoDate, isoWeekStart, isUuid, latestRisk, localDate, parseIsoDate, STAFF_ROLES } from "./success-common";
 
 const Decimal = Prisma.Decimal;
@@ -208,6 +208,8 @@ export interface CreateGoalInput {
   /** active (default) or draft. */
   status?: "active" | "draft";
   now?: Date;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
 }
 
 /** Create a SMART goal. One event `goal.created`. */
@@ -295,12 +297,36 @@ export function createGoal(db: PrismaClient | Db, input: CreateGoalInput) {
         payload: { metric, metricParams: { ...params }, baseline: baseline?.toNumber() ?? null, target: target.toNumber(), deadline: isoDate(deadline), status },
       },
     });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: actor.id,
+      actorUserId: input.actorUserId ?? null,
+      action: "goal.created",
+      entityType: "goal",
+      entityId: goal.id,
+      before: null,
+      after: {
+        studentPersonId: student.id,
+        title,
+        metric,
+        metricParams: { ...params },
+        baseline: baseline?.toString() ?? null,
+        target: target.toString(),
+        deadline: isoDate(deadline),
+        status,
+        interventionId: input.interventionId ?? null,
+      },
+      request: input.request,
+    });
     return goal;
   });
 }
 
 /** draft → active, or draft|active → cancelled. One event `goal.activated` / `goal.cancelled`. */
-export function setGoalStatus(db: PrismaClient | Db, input: { tenantId: string; goalId: string; status: "active" | "cancelled"; actorPersonId: string; actorUserId?: string | null; now?: Date }) {
+export function setGoalStatus(
+  db: PrismaClient | Db,
+  input: { tenantId: string; goalId: string; status: "active" | "cancelled"; actorPersonId: string; actorUserId?: string | null; now?: Date; request?: AuditRequest | null },
+) {
   return inTx(db, async (tx) => {
     const { tenantId } = input;
     const now = input.now ?? new Date();
@@ -323,6 +349,17 @@ export function setGoalStatus(db: PrismaClient | Db, input: { tenantId: string; 
         entityId: goal.id,
         payload: { from: goal.status, to: input.status },
       },
+    });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: actor.id,
+      actorUserId: input.actorUserId ?? null,
+      action: input.status === "active" ? "goal.activated" : "goal.cancelled",
+      entityType: "goal",
+      entityId: goal.id,
+      before: { status: goal.status },
+      after: { status: updated.status },
+      request: input.request,
     });
     return updated;
   });

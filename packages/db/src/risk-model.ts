@@ -57,7 +57,7 @@
 import { Prisma, type PrismaClient, type RiskBand } from "@prisma/client";
 
 import { proposeTrackTransition, type TrackProposalResult } from "./action-cards";
-import { type AuditOrigin } from "./audit";
+import { type AuditOrigin, type AuditRequest, recordAudit } from "./audit";
 import { type AlertEvaluation, evaluateRiskAlerts } from "./alerts";
 import { RISK_FACTORS, type RiskFactor } from "./success-defaults";
 
@@ -791,6 +791,8 @@ export interface WriteRiskModelConfigInput {
   actorPersonId?: string | null;
   actorUserId?: string | null;
   asOf?: Date;
+  /** Client address and request id: on the config's audit row and on every row the recompute writes. */
+  request?: AuditRequest | null;
 }
 
 export interface WriteRiskModelConfigResult {
@@ -810,7 +812,7 @@ export function writeRiskModelConfig(db: PrismaClient | Db, input: WriteRiskMode
     const { tenantId } = input;
     const weights = parseRiskWeights(input.weights);
     await lockTenant(tx, tenantId);
-    const current = await tx.riskModelConfig.findFirst({ where: { tenantId, isActive: true }, select: { id: true, version: true, bandThresholds: true } });
+    const current = await tx.riskModelConfig.findFirst({ where: { tenantId, isActive: true }, select: { id: true, version: true, weights: true, bandThresholds: true } });
     const thresholdsRaw = input.bandThresholds ?? current?.bandThresholds;
     if (thresholdsRaw === undefined) throw new RiskModelError("no_active_config", "no bandThresholds given and no active config to inherit them from");
     const bandThresholds = parseBandThresholds(thresholdsRaw);
@@ -837,7 +839,20 @@ export function writeRiskModelConfig(db: PrismaClient | Db, input: WriteRiskMode
         payload: { version, previousVersion: current?.version ?? null, weights: { ...weights }, bandThresholds: { ...bandThresholds } },
       },
     });
-    const recompute = await recomputeTenantRisk(tx, { tenantId, ...(input.asOf ? { asOf: input.asOf } : {}) });
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: actor,
+      actorUserId: input.actorUserId ?? null,
+      action: "risk_model_config.activated",
+      entityType: "risk_model_config",
+      entityId: created.id,
+      before: current ? { id: current.id, version: current.version, weights: current.weights as Prisma.InputJsonValue, bandThresholds: current.bandThresholds as Prisma.InputJsonValue, isActive: true } : null,
+      after: { id: created.id, version, weights: { ...weights }, bandThresholds: { ...bandThresholds }, isActive: true, note: input.note ?? null },
+      request: input.request,
+    });
+    // The recompute this change triggers was caused by this request: its card and alert rows say so.
+    const origin: AuditOrigin = { source: "user", request: input.request ?? null, actorPersonId: actor, actorUserId: input.actorUserId ?? null };
+    const recompute = await recomputeTenantRisk(tx, { tenantId, audit: origin, ...(input.asOf ? { asOf: input.asOf } : {}) });
     return { config: { id: created.id, version, weights, bandThresholds, previousVersion: current?.version ?? null }, recompute };
   });
 }

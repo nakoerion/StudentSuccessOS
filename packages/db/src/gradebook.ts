@@ -29,6 +29,8 @@
  */
 import { Prisma, type PrismaClient } from "@prisma/client";
 
+import { type AuditRequest, recordAudit } from "./audit";
+
 type Db = Prisma.TransactionClient;
 const Decimal = Prisma.Decimal;
 type Decimal = Prisma.Decimal;
@@ -333,6 +335,8 @@ export interface RecordGradeEntryInput {
   actorUserId?: string | null;
   comment?: string | null;
   gradedAt?: Date;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
 }
 
 export interface GradeEntryView {
@@ -417,7 +421,7 @@ export function recordGradeEntry(db: PrismaClient | Db, input: RecordGradeEntryI
         evidenceRefs: assignmentId ? [{ type: "assignment", id: assignmentId }] : [],
       },
     });
-    return {
+    const view: GradeEntryView = {
       id: created.id,
       tenantId,
       enrollmentId: created.enrollmentId,
@@ -432,6 +436,30 @@ export function recordGradeEntry(db: PrismaClient | Db, input: RecordGradeEntryI
       comment: created.comment,
       gradedAt: created.gradedAt,
     };
+    // A mark is a new row (a correction is a new entry), so there is no `before`.
+    await recordAudit(tx, {
+      tenantId,
+      actorPersonId: grader,
+      actorUserId: input.actorUserId ?? null,
+      action: "grade_entry.created",
+      entityType: "grade_entry",
+      entityId: created.id,
+      before: null,
+      after: {
+        enrollmentId: view.enrollmentId,
+        studentPersonId: view.studentPersonId,
+        assessmentCategoryId: view.assessmentCategoryId,
+        termId: view.termId,
+        assignmentId: view.assignmentId,
+        gradeScaleId: view.gradeScaleId,
+        rawMark: mark.toFixed(2),
+        percentage: view.percentage,
+        comment: view.comment,
+        gradedAt: view.gradedAt.toISOString(),
+      },
+      request: input.request,
+    });
+    return view;
   });
 }
 
