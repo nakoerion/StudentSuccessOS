@@ -75,19 +75,19 @@ export function seedMasteryDemoUrl(env: NodeJS.ProcessEnv = process.env): string
 export async function seedMasteryDemo(url: string, tenants: { tenantId: string; rows: DemoMasteryRow[] }[]): Promise<number> {
   const ai = new PrismaClient({ datasourceUrl: url });
   try {
-    let n = 0;
-    await ai.$transaction(async (tx) => {
-      for (const { tenantId, rows } of tenants) {
-        await tx.$executeRaw`DELETE FROM ai.mastery_state WHERE tenant_id = ${tenantId}::uuid`;
-        for (const r of rows) {
-          await tx.$executeRaw`
-            INSERT INTO ai.mastery_state (tenant_id, student_id, concept_code, p_mastery, attempts, correct, last_seen)
-            VALUES (${tenantId}::uuid, ${r.studentId}::uuid, ${r.conceptCode}, ${r.pMastery}, ${r.attempts}, ${r.correct}, ${r.lastSeen})`;
-          n++;
-        }
-      }
-    });
-    return n;
+    // One DELETE + one set-based INSERT per tenant, in a batch transaction: a row-per-statement
+    // interactive transaction outlived Prisma's 5 s default over a remote pooler.
+    const statements = tenants.flatMap(({ tenantId, rows }) => [
+      ai.$executeRaw`DELETE FROM ai.mastery_state WHERE tenant_id = ${tenantId}::uuid`,
+      ai.$executeRaw`
+        INSERT INTO ai.mastery_state (tenant_id, student_id, concept_code, p_mastery, attempts, correct, last_seen)
+        SELECT ${tenantId}::uuid, s, c, p, a, k, l
+        FROM unnest(${rows.map((r) => r.studentId)}::uuid[], ${rows.map((r) => r.conceptCode)}::text[],
+                    ${rows.map((r) => r.pMastery)}::float8[], ${rows.map((r) => r.attempts)}::int[],
+                    ${rows.map((r) => r.correct)}::int[], ${rows.map((r) => r.lastSeen)}::timestamptz[]) AS t(s, c, p, a, k, l)`,
+    ]);
+    const results = await ai.$transaction(statements);
+    return results.filter((_, i) => i % 2 === 1).reduce((sum, n) => sum + n, 0);
   } finally {
     await ai.$disconnect();
   }
