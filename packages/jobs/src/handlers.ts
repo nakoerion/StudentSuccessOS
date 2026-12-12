@@ -58,6 +58,15 @@ function isClient(db: JobDeps["db"]): db is PrismaClient {
 
 export const RELAY_CURSOR = "domain-events";
 
+/**
+ * What every write a handler makes is audited as (docs/adr/0002-audit-log-append-only.md).
+ * A job runs as the owner with no request and no actor person, so the audit row's `source`
+ * is what says the engine — not a person — changed the card, the alert, the goal or the nudge.
+ * `relayDomainEvents` and `nightly` write no tenant data of their own (a cursor and enqueued
+ * jobs), so they leave no audit row.
+ */
+const JOB = { source: "job" } as const;
+
 export type StudentJobResult =
   | { status: "scored"; tenantId: string; studentPersonId: string; riskScoreId: string; score: number; proposal: TrackProposalResult | null; alerts: AlertEvaluation | null; goals: GoalProgressResult }
   | { status: "insufficient_data"; tenantId: string; studentPersonId: string; goals: GoalProgressResult }
@@ -101,8 +110,8 @@ export function createHandlers(deps: JobDeps) {
     if (!payload) return { status: "skipped", reason: "invalid_payload", topic };
     try {
       const asOf = deps.now?.();
-      const r = await recomputeStudentRisk(db, { tenantId: payload.tenantId, studentPersonId: payload.studentPersonId, ...(asOf ? { asOf } : {}) });
-      const goals = await recomputeGoalProgress(db, { tenantId: payload.tenantId, studentPersonId: payload.studentPersonId, source: topic, ...(asOf ? { now: asOf } : {}) });
+      const r = await recomputeStudentRisk(db, { tenantId: payload.tenantId, studentPersonId: payload.studentPersonId, ...(asOf ? { asOf } : {}), audit: JOB });
+      const goals = await recomputeGoalProgress(db, { tenantId: payload.tenantId, studentPersonId: payload.studentPersonId, source: topic, ...(asOf ? { now: asOf } : {}), audit: JOB });
       if (r.status === "insufficient_data") return { status: "insufficient_data", tenantId: payload.tenantId, studentPersonId: payload.studentPersonId, goals };
       return {
         status: "scored",
@@ -126,9 +135,9 @@ export function createHandlers(deps: JobDeps) {
     if (!payload) return { status: "skipped", reason: "invalid_payload" };
     const now = deps.now?.() ?? new Date();
     try {
-      const expiredCards = await expireStaleActionCards(db, { tenantId: payload.tenantId, now });
-      const r = await recomputeTenantRisk(db, { tenantId: payload.tenantId, ...(deps.now ? { asOf: now } : {}) });
-      const goals = await recomputeGoalProgress(db, { tenantId: payload.tenantId, source: "nightly", now });
+      const expiredCards = await expireStaleActionCards(db, { tenantId: payload.tenantId, now, audit: JOB });
+      const r = await recomputeTenantRisk(db, { tenantId: payload.tenantId, ...(deps.now ? { asOf: now } : {}), audit: JOB });
+      const goals = await recomputeGoalProgress(db, { tenantId: payload.tenantId, source: "nightly", now, audit: JOB });
       return { status: "recomputed", tenantId: payload.tenantId, expiredCards, students: r.students, scored: r.scored, proposals: r.proposals, alerts: r.alerts, goals };
     } catch (e) {
       if (e instanceof RiskModelError && e.code === "no_active_config") return { status: "skipped", tenantId: payload.tenantId, reason: e.code };
@@ -205,12 +214,12 @@ export function createHandlers(deps: JobDeps) {
 
   /** Escalation ladder: every alert whose SLA elapsed moves one rung (teacher → advisor → parent). */
   function escalateAlerts(): Promise<EscalateDueAlertsResult> {
-    return escalateDueAlerts(db, { now: deps.now?.() ?? new Date() });
+    return escalateDueAlerts(db, { now: deps.now?.() ?? new Date(), audit: JOB });
   }
 
   /** The current ISO week's nudge for every active goal (no-op for goals already nudged). */
   function goalNudges(): Promise<WeeklyNudgeResult> {
-    return sendWeeklyGoalNudges(db, { now: deps.now?.() ?? new Date() });
+    return sendWeeklyGoalNudges(db, { now: deps.now?.() ?? new Date(), audit: JOB });
   }
 
   return { onStudentEvent, recomputeTenant, nightly, relayDomainEvents, escalateAlerts, goalNudges };

@@ -474,6 +474,9 @@ model AuditLog {
   actorPersonId String?  @map("actor_person_id") @db.Uuid
   /// Auth identity of the actor (from app.user_id).
   actorUserId   String?  @map("actor_user_id") @db.Uuid
+  /// Who caused the change: a person's request ("user"), a background job ("job") or a
+  /// script/seed ("system"). A job has no actor person, so this is what identifies it.
+  source        String   @default("user")
   action        String
   entityType    String   @map("entity_type")
   entityId      String?  @map("entity_id") @db.Uuid

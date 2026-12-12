@@ -23,10 +23,25 @@ export interface AuditRequest {
   requestId?: string | null;
 }
 
+/**
+ * Who caused the change. "user" is a person acting through the app; "job" is a background
+ * job or a recompute it runs; "system" is a script, seed or migration. A job has no person,
+ * so its actor stays null and this column is what tells it apart from a request.
+ */
+export type AuditSource = "user" | "job" | "system";
+
+/** Where a mutation came from: the kind of caller, plus the request context when there is one. */
+export interface AuditOrigin {
+  source: AuditSource;
+  request?: AuditRequest | null;
+}
+
 export interface AuditEntry {
   tenantId: string;
   actorPersonId?: string | null;
   actorUserId?: string | null;
+  /** Default "user" (a person's request). */
+  source?: AuditSource;
   /** Dotted verb, e.g. "action_card.approved", "join_claim.submitted". */
   action: string;
   entityType: string;
@@ -64,6 +79,7 @@ export async function recordAudit(tx: Db | PrismaClient, entry: AuditEntry): Pro
       tenantId: entry.tenantId,
       actorPersonId: entry.actorPersonId ?? null,
       actorUserId: entry.actorUserId ?? null,
+      source: entry.source ?? "user",
       action: entry.action,
       entityType: entry.entityType,
       entityId: entry.entityId ?? null,

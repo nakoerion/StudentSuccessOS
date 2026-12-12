@@ -19,13 +19,16 @@
  *                        timer stops. Nothing moves before due_at.
  *   resolveAlert / dismissAlert   staff close an alert.
  *
- * Every mutation writes exactly one `event` row in the same transaction:
- * alert.opened | .acknowledged | .escalated | .sla_expired | .resolved | .dismissed.
+ * Every mutation writes exactly one `event` row in the same transaction
+ * (alert.opened | .acknowledged | .escalated | .sla_expired | .resolved | .dismissed) and one
+ * `audit_log` row beside it: an acknowledgement or a manual close as source "user", the
+ * engine's own opening, resolving and escalating as source "job".
  * Rules are data (seeded per tenant from success-defaults.ts); nothing branches on country.
  * Works on the owner client or the app role inside `withTenant` (every query filters by tenant).
  */
 import { Prisma, type AlertSeverity, type AlertState, type PrismaClient } from "@prisma/client";
 
+import { type AuditOrigin, recordAudit } from "./audit";
 import type { RiskScoreView } from "./risk-model";
 import { type Db, findPerson, hasActiveRole, inTx, isUuid, MINUTE_MS, STAFF_ROLES } from "./success-common";
 import type { EscalationRole, EscalationStep } from "./success-defaults";
@@ -118,17 +121,21 @@ export const emptyAlertEvaluation = (): AlertEvaluation => ({ opened: [], resolv
  * Evaluate the tenant's active `risk_score` rules against one fresh risk score. Called by
  * the risk model inside its transaction (owner role); also usable on its own.
  */
-export async function evaluateRiskAlerts(tx: Db, input: { tenantId: string; riskScore: Pick<RiskScoreView, "id" | "studentPersonId" | "score" | "band" | "modelVersion">; now?: Date }): Promise<AlertEvaluation> {
+export async function evaluateRiskAlerts(
+  tx: Db,
+  input: { tenantId: string; riskScore: Pick<RiskScoreView, "id" | "studentPersonId" | "score" | "band" | "modelVersion">; now?: Date; audit?: AuditOrigin },
+): Promise<AlertEvaluation> {
   const { tenantId, riskScore } = input;
   const now = input.now ?? new Date();
+  const origin: AuditOrigin = input.audit ?? { source: "job" };
   const out = emptyAlertEvaluation();
   const rules = await tx.alertRule.findMany({ where: { tenantId, isActive: true, metric: "risk_score" }, orderBy: { key: "asc" } });
   if (rules.length === 0) return out;
   const unresolved = await tx.alert.findMany({
     where: { tenantId, studentPersonId: riskScore.studentPersonId, ruleId: { in: rules.map((r) => r.id) }, state: { in: [...UNRESOLVED_ALERT_STATES] } },
-    select: { id: true, ruleId: true },
+    select: { id: true, ruleId: true, state: true, escalationLevel: true, assigneeRole: true, dueAt: true },
   });
-  const openByRule = new Map(unresolved.map((a) => [a.ruleId, a.id]));
+  const openByRule = new Map(unresolved.map((a) => [a.ruleId, a]));
   const evidenceRefs = [{ type: "risk_score", id: riskScore.id }];
 
   for (const rule of rules) {
@@ -139,7 +146,8 @@ export async function evaluateRiskAlerts(tx: Db, input: { tenantId: string; risk
       continue;
     }
     const hit = crosses(riskScore.score, threshold);
-    const openId = openByRule.get(rule.id);
+    const openAlert = openByRule.get(rule.id);
+    const openId = openAlert?.id;
     if (hit && openId) {
       out.stillOpen += 1;
     } else if (hit) {
@@ -171,6 +179,27 @@ export async function evaluateRiskAlerts(tx: Db, input: { tenantId: string; risk
           evidenceRefs,
         },
       });
+      await recordAudit(tx, {
+        tenantId,
+        ...origin,
+        action: "alert.opened",
+        entityType: "alert",
+        entityId: alert.id,
+        before: null,
+        after: {
+          state: "open",
+          ruleKey: rule.key,
+          severity: rule.severity,
+          subjectPersonId: riskScore.studentPersonId,
+          escalationLevel: first.level,
+          assigneeRole: first.role,
+          dueAt: new Date(now.getTime() + first.slaMinutes * MINUTE_MS).toISOString(),
+          value: riskScore.score,
+          threshold: threshold.value,
+          op: threshold.op,
+          riskScoreId: riskScore.id,
+        },
+      });
       out.opened.push(alert.id);
     } else if (openId) {
       await tx.alert.update({ where: { id: openId }, data: { state: "resolved", resolvedAt: now, dueAt: null } });
@@ -184,6 +213,21 @@ export async function evaluateRiskAlerts(tx: Db, input: { tenantId: string; risk
           payload: { ruleKey: rule.key, reason: "threshold_cleared", value: riskScore.score, threshold: threshold.value, op: threshold.op },
           evidenceRefs,
         },
+      });
+      await recordAudit(tx, {
+        tenantId,
+        ...origin,
+        action: "alert.resolved",
+        entityType: "alert",
+        entityId: openId,
+        before: {
+          state: openAlert!.state,
+          escalationLevel: openAlert!.escalationLevel,
+          assigneeRole: openAlert!.assigneeRole,
+          dueAt: openAlert!.dueAt?.toISOString() ?? null,
+          ruleKey: rule.key,
+        },
+        after: { state: "resolved", reason: "threshold_cleared", value: riskScore.score, threshold: threshold.value, op: threshold.op, riskScoreId: riskScore.id },
       });
       out.resolved.push(openId);
     }
@@ -329,8 +373,9 @@ export interface EscalateDueAlertsResult {
  * concurrent acknowledgement wins cleanly and a re-run never double-escalates. Owner client
  * across tenants (the job), or scope to one `tenantId` (app role inside withTenant too).
  */
-export async function escalateDueAlerts(db: PrismaClient | Db, input: { now?: Date; tenantId?: string; limit?: number } = {}): Promise<EscalateDueAlertsResult> {
+export async function escalateDueAlerts(db: PrismaClient | Db, input: { now?: Date; tenantId?: string; limit?: number; audit?: AuditOrigin } = {}): Promise<EscalateDueAlertsResult> {
   const now = input.now ?? new Date();
+  const origin: AuditOrigin = input.audit ?? { source: "job" };
   const due = await db.alert.findMany({
     where: { ...(input.tenantId ? { tenantId: input.tenantId } : {}), state: { in: ["open", "escalated"] }, dueAt: { lte: now } },
     select: { id: true, tenantId: true },
@@ -339,7 +384,7 @@ export async function escalateDueAlerts(db: PrismaClient | Db, input: { now?: Da
   });
   const out: EscalateDueAlertsResult = { due: due.length, escalated: 0, slaExpired: 0, steps: [] };
   for (const a of due) {
-    const step = await inTx(db, (tx) => escalateOne(tx, a.tenantId, a.id, now));
+    const step = await inTx(db, (tx) => escalateOne(tx, a.tenantId, a.id, now, origin));
     if (!step) continue;
     out.steps.push(step);
     if (step.action === "escalated") out.escalated += 1;
@@ -348,7 +393,7 @@ export async function escalateDueAlerts(db: PrismaClient | Db, input: { now?: Da
   return out;
 }
 
-async function escalateOne(tx: Db, tenantId: string, alertId: string, now: Date): Promise<EscalationStepResult | null> {
+async function escalateOne(tx: Db, tenantId: string, alertId: string, now: Date, origin: AuditOrigin): Promise<EscalationStepResult | null> {
   const alert = await loadAlertForUpdate(tx, tenantId, alertId);
   // Re-check under the lock: acknowledged/closed meanwhile, or not due yet -> nothing to do.
   if ((alert.state !== "open" && alert.state !== "escalated") || alert.dueAt === null || alert.dueAt > now) return null;
@@ -368,12 +413,30 @@ async function escalateOne(tx: Db, tenantId: string, alertId: string, now: Date)
         payload: { ruleKey: alert.rule.key, fromLevel: alert.escalationLevel, toLevel: next.level, fromRole: alert.assigneeRole, toRole: next.role, slaMinutes: next.slaMinutes, overdueMinutes },
       },
     });
+    await recordAudit(tx, {
+      tenantId,
+      ...origin,
+      action: "alert.escalated",
+      entityType: "alert",
+      entityId: alert.id,
+      before: { state: alert.state, escalationLevel: alert.escalationLevel, assigneeRole: alert.assigneeRole, dueAt: alert.dueAt.toISOString(), ruleKey: alert.rule.key },
+      after: { state: "escalated", escalationLevel: next.level, assigneeRole: next.role, dueAt: dueAt.toISOString(), ruleKey: alert.rule.key, overdueMinutes },
+    });
     return { alertId: alert.id, tenantId, action: "escalated", fromLevel: alert.escalationLevel, toLevel: next.level, fromRole: alert.assigneeRole, toRole: next.role, dueAt: dueAt.toISOString() };
   }
   // Last rung: record the breach once and stop the timer (the alert stays unresolved).
   await tx.alert.update({ where: { id: alert.id }, data: { dueAt: null } });
   await tx.event.create({
     data: { ...base, type: "alert.sla_expired", payload: { ruleKey: alert.rule.key, level: alert.escalationLevel, role: alert.assigneeRole, overdueMinutes } },
+  });
+  await recordAudit(tx, {
+    tenantId,
+    ...origin,
+    action: "alert.sla_expired",
+    entityType: "alert",
+    entityId: alert.id,
+    before: { state: alert.state, escalationLevel: alert.escalationLevel, assigneeRole: alert.assigneeRole, dueAt: alert.dueAt.toISOString(), ruleKey: alert.rule.key },
+    after: { state: alert.state, dueAt: null, ruleKey: alert.rule.key, overdueMinutes },
   });
   return { alertId: alert.id, tenantId, action: "sla_expired", fromLevel: alert.escalationLevel, toLevel: alert.escalationLevel, fromRole: alert.assigneeRole, toRole: alert.assigneeRole, dueAt: null };
 }

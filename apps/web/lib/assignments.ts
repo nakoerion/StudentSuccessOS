@@ -8,7 +8,7 @@
  * Not yet here: submissions, drafts, and the per-assignment tutor policy (ai_policy keeps its
  * column default until the tutor is wired to it).
  */
-import type { Prisma, TenantTx } from "@ssos/db";
+import { type AuditRequest, type Prisma, recordAudit, type TenantTx } from "@ssos/db";
 
 import type { Viewer } from "./access";
 
@@ -141,6 +141,8 @@ export interface CreateAssignmentInput {
   title: string;
   instructions?: string | null;
   dueAt: Date;
+  /** Client address and request id for the audit row. */
+  request?: AuditRequest | null;
   now?: Date;
 }
 
@@ -185,6 +187,17 @@ export async function createAssignment(tx: TenantTx, input: CreateAssignmentInpu
       entityId: created.id,
       payload: { classSectionId: section.id, dueAt: input.dueAt.toISOString() },
     },
+  });
+  await recordAudit(tx, {
+    tenantId: input.tenantId,
+    actorPersonId: input.viewer.personId,
+    actorUserId: input.actorUserId,
+    action: "assignment.created",
+    entityType: "assignment",
+    entityId: created.id,
+    before: null,
+    after: { classSectionId: section.id, title, dueAt: input.dueAt.toISOString(), publishedAt: now.toISOString(), hasInstructions: instructions !== null },
+    request: input.request,
   });
   return created;
 }

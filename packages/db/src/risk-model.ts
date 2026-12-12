@@ -57,6 +57,7 @@
 import { Prisma, type PrismaClient, type RiskBand } from "@prisma/client";
 
 import { proposeTrackTransition, type TrackProposalResult } from "./action-cards";
+import { type AuditOrigin } from "./audit";
 import { type AlertEvaluation, evaluateRiskAlerts } from "./alerts";
 import { RISK_FACTORS, type RiskFactor } from "./success-defaults";
 
@@ -669,6 +670,8 @@ export interface RecomputeStudentInput {
   proposeTracks?: boolean;
   /** Evaluate the tenant's risk_score alert rules against the new score (default true). */
   evaluateAlerts?: boolean;
+  /** Who triggered the recompute: the audit rows of the cards and alerts it writes. */
+  audit?: AuditOrigin;
 }
 
 export type RecomputeStudentResult =
@@ -702,8 +705,8 @@ export function recomputeStudentRisk(db: PrismaClient | Db, input: RecomputeStud
     const row = await tx.riskScore.create({ data: scoreData(tenantId, config, mine, computedAt) as Prisma.RiskScoreUncheckedCreateInput, select: SCORE_SELECT });
     const riskScore = toView(row);
     const proposal =
-      input.proposeTracks === false ? null : await proposeTrackTransition(tx, { tenantId, riskScore, thresholds: config.bandThresholds, now: computedAt });
-    const alerts = input.evaluateAlerts === false ? null : await evaluateRiskAlerts(tx, { tenantId, riskScore, now: computedAt });
+      input.proposeTracks === false ? null : await proposeTrackTransition(tx, { tenantId, riskScore, thresholds: config.bandThresholds, now: computedAt, ...(input.audit ? { audit: input.audit } : {}) });
+    const alerts = input.evaluateAlerts === false ? null : await evaluateRiskAlerts(tx, { tenantId, riskScore, now: computedAt, ...(input.audit ? { audit: input.audit } : {}) });
     return { status: "scored", riskScore, proposal, alerts };
   });
 }
@@ -717,6 +720,8 @@ export interface RecomputeTenantInput {
   proposeTracks?: boolean;
   /** Evaluate the risk_score alert rules against every new score (default true). */
   evaluateAlerts?: boolean;
+  /** Who triggered the recompute: the audit rows of the cards and alerts it writes. */
+  audit?: AuditOrigin;
 }
 
 export interface RecomputeTenantResult {
@@ -753,14 +758,14 @@ export function recomputeTenantRisk(db: PrismaClient | Db, input: RecomputeTenan
     const proposals = emptyProposalCounts();
     if (input.proposeTracks !== false) {
       for (const row of rows) {
-        const p = await proposeTrackTransition(tx, { tenantId, riskScore: toView(row), thresholds: config.bandThresholds, now: computedAt });
+        const p = await proposeTrackTransition(tx, { tenantId, riskScore: toView(row), thresholds: config.bandThresholds, now: computedAt, ...(input.audit ? { audit: input.audit } : {}) });
         proposals[p.status] += 1;
       }
     }
     const alerts = { opened: 0, resolved: 0 };
     if (input.evaluateAlerts !== false) {
       for (const row of rows) {
-        const a = await evaluateRiskAlerts(tx, { tenantId, riskScore: toView(row), now: computedAt });
+        const a = await evaluateRiskAlerts(tx, { tenantId, riskScore: toView(row), now: computedAt, ...(input.audit ? { audit: input.audit } : {}) });
         alerts.opened += a.opened.length;
         alerts.resolved += a.resolved.length;
       }

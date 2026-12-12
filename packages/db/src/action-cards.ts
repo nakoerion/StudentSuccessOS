@@ -26,12 +26,13 @@
  *             sitting on a band boundary is a weak signal.
  *
  * Every card mutation writes exactly one `event` row in the same transaction
- * (action_card.proposed | .expired | .approved | .edited | .dismissed). A human decision
- * also writes exactly one `audit_log` row (recordAudit) in that transaction, beside the event.
+ * (action_card.proposed | .expired | .approved | .edited | .dismissed) and exactly one
+ * `audit_log` row (recordAudit) beside it: a human decision with source "user", a proposal
+ * or an expiry the engine makes with source "job".
  */
 import { Prisma, type PrismaClient, type RiskBand, type StudentTrack } from "@prisma/client";
 
-import { type AuditRequest, recordAudit } from "./audit";
+import { type AuditOrigin, type AuditRequest, recordAudit } from "./audit";
 import type { BandThresholds, RiskFactorResult, RiskScoreView } from "./risk-model";
 
 type Db = Prisma.TransactionClient;
@@ -176,7 +177,7 @@ export type TrackProposalResult =
   | { status: "already_proposed"; actionCardId: string; track: StudentTrack }
   | { status: "no_change"; track: StudentTrack; expiredCardId: string | null };
 
-async function expireCard(tx: Db, tenantId: string, card: { id: string; subjectPersonId: string }, reason: string, now: Date): Promise<void> {
+async function expireCard(tx: Db, tenantId: string, card: { id: string; subjectPersonId: string }, reason: string, now: Date, origin: AuditOrigin): Promise<void> {
   await tx.actionCard.update({ where: { id: card.id }, data: { status: "expired", decisionNote: reason } });
   await tx.event.create({
     data: {
@@ -187,6 +188,15 @@ async function expireCard(tx: Db, tenantId: string, card: { id: string; subjectP
       entityId: card.id,
       payload: { reason, at: now.toISOString() },
     },
+  });
+  await recordAudit(tx, {
+    tenantId,
+    ...origin,
+    action: "action_card.expired",
+    entityType: "action_card",
+    entityId: card.id,
+    before: { status: "proposed", subjectPersonId: card.subjectPersonId },
+    after: { status: "expired", reason, at: now.toISOString() },
   });
 }
 
@@ -199,10 +209,11 @@ async function expireCard(tx: Db, tenantId: string, card: { id: string; subjectP
  */
 export async function proposeTrackTransition(
   tx: Db,
-  input: { tenantId: string; riskScore: RiskScoreView; thresholds: BandThresholds; now?: Date },
+  input: { tenantId: string; riskScore: RiskScoreView; thresholds: BandThresholds; now?: Date; audit?: AuditOrigin },
 ): Promise<TrackProposalResult> {
   const { tenantId, riskScore } = input;
   const now = input.now ?? new Date();
+  const origin: AuditOrigin = input.audit ?? { source: "job" };
   const student = riskScore.studentPersonId;
   await lockStudentTrack(tx, tenantId, student);
   const basis = proposeTrack(riskScore, input.thresholds);
@@ -213,18 +224,18 @@ export async function proposeTrackTransition(
   ]);
   let open = openCards[0] ?? null;
   if (open && open.expiresAt && open.expiresAt <= now) {
-    await expireCard(tx, tenantId, open, "expired_undecided", now);
+    await expireCard(tx, tenantId, open, "expired_undecided", now, origin);
     open = null;
   }
   const currentTrack = current?.track ?? TRACK_RULES.defaultTrack;
 
   if (basis.track === currentTrack) {
-    if (open) await expireCard(tx, tenantId, open, "no_longer_indicated", now);
+    if (open) await expireCard(tx, tenantId, open, "no_longer_indicated", now, origin);
     return { status: "no_change", track: currentTrack, expiredCardId: open?.id ?? null };
   }
   const openTrack = open ? (open.proposedPayload as { track?: string } | null)?.track : undefined;
   if (open && openTrack === basis.track) return { status: "already_proposed", actionCardId: open.id, track: basis.track };
-  if (open) await expireCard(tx, tenantId, open, "superseded_by_new_proposal", now);
+  if (open) await expireCard(tx, tenantId, open, "superseded_by_new_proposal", now, origin);
 
   const payload: TrackTransitionPayload = {
     track: basis.track,
@@ -264,19 +275,39 @@ export async function proposeTrackTransition(
       evidenceRefs,
     },
   });
+  await recordAudit(tx, {
+    tenantId,
+    ...origin,
+    action: "action_card.proposed",
+    entityType: "action_card",
+    entityId: card.id,
+    before: null,
+    after: {
+      status: "proposed",
+      cardType: "track_transition",
+      subjectPersonId: student,
+      track: basis.track,
+      fromTrack: payload.fromTrack,
+      confidence: basis.confidence,
+      riskScoreId: riskScore.id,
+      score: riskScore.score,
+      band: riskScore.band,
+    },
+  });
   return { status: "proposed", actionCardId: card.id, track: basis.track, fromTrack: payload.fromTrack, confidence: basis.confidence, expiredCardId: open?.id ?? null };
 }
 
 /** Expire every undecided card of a tenant whose expires_at has passed (one event each). OWNER or app role. */
-export function expireStaleActionCards(db: PrismaClient | Db, input: { tenantId: string; now?: Date }): Promise<number> {
+export function expireStaleActionCards(db: PrismaClient | Db, input: { tenantId: string; now?: Date; audit?: AuditOrigin }): Promise<number> {
   return inTx(db, async (tx) => {
     const now = input.now ?? new Date();
+    const origin: AuditOrigin = input.audit ?? { source: "job" };
     const stale = await tx.actionCard.findMany({
       where: { tenantId: input.tenantId, status: "proposed", expiresAt: { lte: now } },
       select: { id: true, subjectPersonId: true },
       orderBy: { id: "asc" },
     });
-    for (const card of stale) await expireCard(tx, input.tenantId, card, "expired_undecided", now);
+    for (const card of stale) await expireCard(tx, input.tenantId, card, "expired_undecided", now, origin);
     return stale.length;
   });
 }

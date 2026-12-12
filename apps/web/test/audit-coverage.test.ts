@@ -36,18 +36,21 @@ const AUDITED: Record<string, string> = {
   "action:app/t/[tenantSlug]/people/claims/actions.ts#decideClaimAction": "decideClaim -> recordAudit (join_claim.approved|rejected)",
   "action:app/join/actions.ts#submitCodeAction": "acceptInvitationCode -> recordAudit (invitation.accepted)",
   "action:app/join/actions.ts#claimRoleAction": "claimRoleWithJoinCode -> recordAudit (join_claim.submitted)",
+  "action:app/t/[tenantSlug]/assignments/new/actions.ts#createAssignmentAction": "createAssignment -> recordAudit (assignment.created)",
+
+  // pg-boss jobs: each handler routes every write it makes through the service function that
+  // audits it, as source "job" — no actor person, and the row itself says the engine changed it.
+  "job:studentQueueFor(DOMAIN_EVENTS)": "onStudentEvent: risk_score is derived (not audited); action_card.proposed/.expired, alert.opened/.resolved, goal_progress.recorded, goal.achieved/.missed",
+  "job:QUEUES.recomputeTenant": "recomputeTenant: action_card.expired, action_card.proposed, alert.opened/.resolved, goal_progress.recorded, goal.achieved/.missed",
+  "job:QUEUES.escalateAlerts": "escalateAlerts -> escalateDueAlerts: alert.escalated / alert.sla_expired",
+  "job:QUEUES.goalNudges": "goalNudges -> sendWeeklyGoalNudges: nudge.sent",
 };
 
-/** Tenant writers not yet routed through recordAudit. Next PR: route each one and delete its line. */
-const NOT_YET_AUDITED: Record<string, string> = {
-  "action:app/t/[tenantSlug]/assignments/new/actions.ts#createAssignmentAction": "creates an assignment (+ event); landed in #32 after the S1.1 scope was set",
-  "job:studentQueueFor(DOMAIN_EVENTS)": "per-student recompute: risk_score, action cards, alerts (+ events)",
-  "job:QUEUES.recomputeTenant": "whole-tenant recompute (risk_model_config change)",
-  "job:QUEUES.nightly": "nightly full recompute, seat counts",
-  "job:QUEUES.relay": "domain-event relay cursor",
-  "job:QUEUES.escalateAlerts": "alert escalation ladder",
-  "job:QUEUES.goalNudges": "weekly goal nudges",
-};
+/**
+ * Tenant writers not yet routed through recordAudit. Part 2 emptied this list: every entry
+ * point is either in AUDITED or in NO_TENANT_WRITE, and a new one fails the test below.
+ */
+const NOT_YET_AUDITED: Record<string, string> = {};
 
 /** Entry points that write no tenant row. */
 const NO_TENANT_WRITE: Record<string, string> = {
@@ -58,6 +61,11 @@ const NO_TENANT_WRITE: Record<string, string> = {
   "action:app/t/[tenantSlug]/tutor/actions.ts#sendTutorTurn": "calls sso-ai, which writes its own schema",
   "route:app/api/auth/[...auth]/route.ts#GET": "auth session; may provision the global user_account (no tenant)",
   "route:app/api/auth/[...auth]/route.ts#POST": "auth callback / sign-out; no tenant row",
+  // Jobs that write no tenant data of their own: the relay cursor is infrastructure (every event
+  // it publishes was audited where it was written) and the nightly run only enqueues one
+  // recompute-tenant job per school and pushes seat counts to sso-ai.
+  "job:QUEUES.relay": "relayDomainEvents: reads event rows and moves ssos_jobs.relay_cursor (not business data)",
+  "job:QUEUES.nightly": "nightly: enqueues recomputeTenant jobs and pushes seat counts; the recompute it schedules is audited",
 };
 
 function walk(dir: string): string[] {
@@ -120,23 +128,15 @@ describe("audit coverage: every mutation entry point is accounted for", () => {
   });
 
   it("every AUDITED server action passes this request's address and id to its service", () => {
-    for (const key of Object.keys(AUDITED)) {
+    for (const key of Object.keys(AUDITED).filter((k) => k.startsWith("action:"))) {
       const [, path, fn] = /^action:(.+)#(\w+)$/.exec(key)!;
       const body = functionBody(readFileSync(join(WEB, path!), "utf8"), fn!);
       expect(body, key).toMatch(/auditRequest\(\)/);
     }
   });
 
-  it("the not-yet-audited list is explicit (it must reach empty in the follow-up PR)", () => {
-    expect(Object.keys(NOT_YET_AUDITED).sort()).toEqual([
-      "action:app/t/[tenantSlug]/assignments/new/actions.ts#createAssignmentAction",
-      "job:QUEUES.escalateAlerts",
-      "job:QUEUES.goalNudges",
-      "job:QUEUES.nightly",
-      "job:QUEUES.recomputeTenant",
-      "job:QUEUES.relay",
-      "job:studentQueueFor(DOMAIN_EVENTS)",
-    ]);
+  it("nothing is left waiting to be audited: the not-yet-audited list is empty", () => {
+    expect(Object.keys(NOT_YET_AUDITED)).toEqual([]);
   });
 });
 
