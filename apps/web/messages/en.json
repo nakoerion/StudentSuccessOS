@@ -90,7 +90,8 @@
     "inbox": "Action inbox",
     "tutor": "Tutor",
     "mastery": "Mastery",
-    "aiUsage": "AI usage"
+    "aiUsage": "AI usage",
+    "consent": "Consent"
   },
   "dashboard": {
     "welcome": "Welcome, {name}",
@@ -438,7 +439,8 @@
       "session_expired": "This conversation has ended. Your next message starts a new one.",
       "pii_blocked": "Your message wasn't sent because it seems to contain personal details (like a name, phone number or email). Remove them and try again.",
       "rate_limited": "You're sending messages quickly. Wait a moment, then try again.",
-      "invalid": "That message couldn't be sent. Check it and try again."
+      "invalid": "That message couldn't be sent. Check it and try again.",
+      "consent_required": "Your consent for the AI tutor is off. Turn it on under Consent to use the tutor."
     }
   },
   "mastery": {
@@ -803,6 +805,58 @@
       "noStudentsTitle": "No students in this class",
       "noStudentsBody": "Nobody is enrolled in this class yet.",
       "note": "Risk band is the student's latest score across the school. Attendance counts late as present; excused absences still count against the rate."
+    }
+  },
+  "consent": {
+    "gateTitle": "Before you start: your consent",
+    "gateIntro": "Choose, purpose by purpose, what the school may use your data for. You can change any choice later under Consent.",
+    "gatePlatform": "The school platform needs the first purpose before you can continue.",
+    "centreTitle": "Consent",
+    "centreIntro": "Each purpose is off until someone allows it. Allowing and withdrawing take the same one click.",
+    "mine": "Your own choices",
+    "children": "Your children",
+    "noChildren": "No children are linked to you at this school.",
+    "purposes": {
+      "platform": {
+        "name": "School platform",
+        "desc": "Your grades, attendance and classes are kept and shown on this platform."
+      },
+      "ai_tutoring": {
+        "name": "AI tutor",
+        "desc": "The AI tutor may answer your study questions."
+      },
+      "ai_analysis": {
+        "name": "AI analysis",
+        "desc": "AI may help staff explain risk signals and progress."
+      },
+      "messaging": {
+        "name": "Messages",
+        "desc": "The school may message you on channels you opt into."
+      },
+      "university_sharing": {
+        "name": "University sharing",
+        "desc": "Your record may be shared with universities you apply to."
+      }
+    },
+    "allow": "Allow",
+    "withdraw": "Withdraw",
+    "on": "Allowed",
+    "off": "Off",
+    "basis": {
+      "consent": "own consent",
+      "guardian_consent": "guardian consent"
+    },
+    "since": "{basis} since {date}",
+    "routedTitle": "Your parent or guardian decides",
+    "routedBody": "You are under {minAge}, so the school asks your parent or guardian. Every purpose stays off until they allow it.",
+    "routedTo": "Asked: {names}",
+    "routedNone": "No parent or guardian is linked to you yet. Please tell the school office.",
+    "unknownAge": "The school has no date of birth for you, so a parent or guardian decides.",
+    "decidesSelf": "{name} is {minAge} or older and decides for themself.",
+    "flag": "The consent age {minAge} is a working default that still needs confirmation by {by}.",
+    "flagBy": {
+      "local-counsel": "local legal counsel",
+      "school": "the school"
     }
   }
 }

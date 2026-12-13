@@ -90,7 +90,8 @@
     "inbox": "Kutia e veprimeve",
     "tutor": "Tutori",
     "mastery": "Zotërimi",
-    "aiUsage": "Përdorimi i AI"
+    "aiUsage": "Përdorimi i AI",
+    "consent": "Pëlqimi"
   },
   "dashboard": {
     "welcome": "Mirë se vini, {name}",
@@ -438,7 +439,8 @@
       "session_expired": "Kjo bisedë ka përfunduar. Mesazhi yt i radhës nis një bisedë të re.",
       "pii_blocked": "Mesazhi yt nuk u dërgua sepse duket se përmban të dhëna personale (si emër, numër telefoni ose email). Hiqi ato dhe provo përsëri.",
       "rate_limited": "Po dërgon mesazhe shumë shpejt. Prit pak dhe provo përsëri.",
-      "invalid": "Mesazhi nuk mund të dërgohej. Kontrolloje dhe provo përsëri."
+      "invalid": "Mesazhi nuk mund të dërgohej. Kontrolloje dhe provo përsëri.",
+      "consent_required": "Pëlqimi yt për tutorin AI është i fikur. Aktivizoje te Pëlqimi për ta përdorur tutorin."
     }
   },
   "mastery": {
@@ -803,6 +805,58 @@
       "noStudentsTitle": "Asnjë nxënës në këtë klasë",
       "noStudentsBody": "Askush nuk është regjistruar ende në këtë klasë.",
       "note": "Niveli i rrezikut është vlerësimi i fundit i nxënësit në gjithë shkollën. Vonesa llogaritet si prani; mungesat e justifikuara ulin gjithsesi përqindjen."
+    }
+  },
+  "consent": {
+    "gateTitle": "Para se të fillosh: pëlqimi yt",
+    "gateIntro": "Zgjidh, qëllim pas qëllimi, për çfarë mund t'i përdorë shkolla të dhënat e tua. Mund ta ndryshosh çdo zgjedhje më vonë te Pëlqimi.",
+    "gatePlatform": "Platforma e shkollës ka nevojë për qëllimin e parë që të vazhdosh.",
+    "centreTitle": "Pëlqimi",
+    "centreIntro": "Çdo qëllim është i fikur derisa dikush ta lejojë. Lejimi dhe tërheqja kërkojnë të njëjtin klikim.",
+    "mine": "Zgjedhjet e tua",
+    "children": "Fëmijët tuaj",
+    "noChildren": "Asnjë fëmijë nuk është i lidhur me ju në këtë shkollë.",
+    "purposes": {
+      "platform": {
+        "name": "Platforma e shkollës",
+        "desc": "Notat, frekuentimi dhe klasat e tua ruhen dhe shfaqen në këtë platformë."
+      },
+      "ai_tutoring": {
+        "name": "Tutori AI",
+        "desc": "Tutori AI mund t'u përgjigjet pyetjeve të tua për mësimin."
+      },
+      "ai_analysis": {
+        "name": "Analiza me AI",
+        "desc": "AI mund ta ndihmojë stafin të shpjegojë sinjalet e rrezikut dhe përparimin."
+      },
+      "messaging": {
+        "name": "Mesazhet",
+        "desc": "Shkolla mund të të dërgojë mesazhe në kanalet që zgjedh."
+      },
+      "university_sharing": {
+        "name": "Ndarja me universitetet",
+        "desc": "Dosja jote mund t'u jepet universiteteve ku aplikon."
+      }
+    },
+    "allow": "Lejo",
+    "withdraw": "Tërhiq",
+    "on": "Lejuar",
+    "off": "Fikur",
+    "basis": {
+      "consent": "pëlqim personal",
+      "guardian_consent": "pëlqim i prindit"
+    },
+    "since": "{basis} që nga {date}",
+    "routedTitle": "Vendos prindi ose kujdestari yt",
+    "routedBody": "Je nën {minAge} vjeç, prandaj shkolla pyet prindin ose kujdestarin tënd. Çdo qëllim mbetet i fikur derisa ata ta lejojnë.",
+    "routedTo": "U pyet: {names}",
+    "routedNone": "Asnjë prind ose kujdestar nuk është lidhur ende me ty. Njofto sekretarinë e shkollës.",
+    "unknownAge": "Shkolla nuk ka datëlindjen tënde, prandaj vendos prindi ose kujdestari.",
+    "decidesSelf": "{name} është {minAge} vjeç ose më shumë dhe vendos vetë.",
+    "flag": "Mosha e pëlqimit {minAge} është një vlerë pune që ende duhet konfirmuar nga {by}.",
+    "flagBy": {
+      "local-counsel": "një jurist vendas",
+      "school": "shkolla"
     }
   }
 }

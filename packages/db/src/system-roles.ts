@@ -19,6 +19,7 @@ export const PERMISSIONS = [
   { key: "invitation.manage", description: "Create and revoke invitations" },
   { key: "guardianship.read_own", description: "View own linked students" },
   { key: "consent.manage_own", description: "Give or revoke consent for self or own children" },
+  { key: "consent.subject", description: "Is asked for consent at first sign-in (or routed to a guardian below the pack's consent age)" },
   { key: "audit.read", description: "Read the audit log" },
   { key: "tutor.use", description: "Use the AI tutor for own learning" },
   { key: "mastery.read", description: "View concept mastery across students (advisor heatmap)" },
@@ -33,5 +34,5 @@ export const ROLE_PERMISSIONS: Record<SystemRoleKey, readonly (typeof PERMISSION
   teacher: ["roster.read", "assignment.manage"],
   trainer: ["roster.read"],
   parent: ["guardianship.read_own", "consent.manage_own"],
-  student: ["consent.manage_own", "tutor.use", "assignment.read_own"],
+  student: ["consent.manage_own", "consent.subject", "tutor.use", "assignment.read_own"],
 };

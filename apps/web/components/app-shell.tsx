@@ -10,7 +10,7 @@
  * Logical properties only (start/end, ms/me, ps/pe), so the whole shell mirrors in Arabic.
  */
 import { cn } from "@ssos/ui";
-import { ArrowLeftRight, CalendarCheck, ChevronRight, ClipboardList, Gauge, GraduationCap, Grid3x3, Inbox, LayoutDashboard, Menu, PanelLeftClose, PanelLeftOpen, Users, X } from "lucide-react";
+import { ArrowLeftRight, CalendarCheck, ChevronRight, ClipboardList, Gauge, GraduationCap, Grid3x3, Inbox, LayoutDashboard, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, Users, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -18,7 +18,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { BrandMark } from "./brand";
 
-export type NavKey = "dashboard" | "brief" | "people" | "assignments" | "inbox" | "mastery" | "tutor" | "aiUsage";
+export type NavKey = "dashboard" | "brief" | "people" | "assignments" | "inbox" | "mastery" | "tutor" | "aiUsage" | "consent";
 
 const NAV: { key: NavKey; path: string; icon: typeof Inbox; also?: string[] }[] = [
   { key: "dashboard", path: "", icon: LayoutDashboard },
@@ -29,6 +29,7 @@ const NAV: { key: NavKey; path: string; icon: typeof Inbox; also?: string[] }[] 
   { key: "mastery", path: "/mastery", icon: Grid3x3 },
   { key: "tutor", path: "/tutor", icon: GraduationCap },
   { key: "aiUsage", path: "/ai-usage", icon: Gauge },
+  { key: "consent", path: "/consent", icon: ShieldCheck },
 ];
 
 const TESTID: Record<NavKey, string> = {
@@ -40,6 +41,7 @@ const TESTID: Record<NavKey, string> = {
   mastery: "nav-mastery",
   tutor: "nav-tutor",
   aiUsage: "nav-ai-usage",
+  consent: "nav-consent",
 };
 
 const COLLAPSE_KEY = "ssos.sidebar.collapsed";

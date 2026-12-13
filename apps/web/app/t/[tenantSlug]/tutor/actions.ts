@@ -1,5 +1,6 @@
 "use server";
 
+import { ConsentError, requireConsent } from "@ssos/db";
 import { getLocale } from "next-intl/server";
 
 import { isLocale } from "../../../../i18n/config";
@@ -8,7 +9,7 @@ import { AiServiceError, createAiClient, isTutorMode, type TutorTurnResult } fro
 import { loadTutorSubjects, tutorScopes } from "../../../../lib/ai/tutor";
 import { requireTenant } from "../../../../lib/session";
 
-export type TutorTurnErrorCode = "unavailable" | "session_expired" | "pii_blocked" | "rate_limited" | "invalid";
+export type TutorTurnErrorCode = "unavailable" | "session_expired" | "pii_blocked" | "rate_limited" | "invalid" | "consent_required";
 
 export type TutorTurnResponse = { ok: true; result: TutorTurnResult } | { ok: false; code: TutorTurnErrorCode };
 
@@ -40,6 +41,13 @@ export async function sendTutorTurn(input: TutorTurnInput): Promise<TutorTurnRes
   if (!canUseTutor(viewer)) return { ok: false, code: "invalid" };
   const subject = (await db((tx) => loadTutorSubjects(tx, membership.personId))).find((s) => s.courseId === input.courseId);
   if (!subject) return { ok: false, code: "invalid" };
+  // S1.2: no AI work on a student's data without their granted platform + ai_tutoring purposes.
+  try {
+    await db((tx) => requireConsent(tx, { tenantId: membership.tenantId, subjectPersonId: membership.personId, work: "ai_tutoring" }));
+  } catch (err) {
+    if (err instanceof ConsentError) return { ok: false, code: "consent_required" };
+    throw err;
+  }
 
   const locale = await getLocale();
   const client = createAiClient(membership.tenantId);
