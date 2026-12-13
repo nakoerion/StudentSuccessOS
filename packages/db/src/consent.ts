@@ -184,14 +184,15 @@ export function setConsent(db: PrismaClient | Db, input: SetConsentInput): Promi
 }
 
 /** Work that may only run on a person's data with a granted purpose. */
-export type ConsentGatedWork = "ai_tutoring" | "ai_analysis" | "messaging";
+export const CONSENT_GATED_WORK = ["ai_tutoring", "ai_analysis", "messaging"] as const satisfies readonly ConsentPurpose[];
+export type ConsentGatedWork = (typeof CONSENT_GATED_WORK)[number];
 
 /**
  * The guard. Refuses AI or messaging work about a person unless both the platform purpose
  * and the work's own purpose are granted right now. Throws ConsentError("consent_required").
  */
 export async function requireConsent(db: PrismaClient | Db, input: { tenantId: string; subjectPersonId: string; work: ConsentGatedWork }): Promise<void> {
-  if (!isConsentPurpose(input.work) || input.work === "platform") throw new ConsentError("invalid_purpose", `not consent-gated work: ${String(input.work)}`);
+  if (!(CONSENT_GATED_WORK as readonly string[]).includes(input.work)) throw new ConsentError("invalid_purpose", `not consent-gated work: ${String(input.work)}`);
   if (!isUuid(input.subjectPersonId)) throw new ConsentError("consent_required", "unknown subject");
   const needed: ConsentPurpose[] = ["platform", input.work];
   const n = await db.consent.count({ where: { tenantId: input.tenantId, subjectPersonId: input.subjectPersonId, purpose: { in: needed }, grantedAt: { not: null }, revokedAt: null } });
