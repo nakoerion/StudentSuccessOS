@@ -218,6 +218,7 @@ async function seedTenant(
         subjectPersonId: student.id,
         grantedByPersonId: fam.parent.id,
         purpose: "data_processing",
+        legalBasis: "guardian_consent",
         grantedAt: new Date("2026-09-01T08:00:00Z"),
       });
     }

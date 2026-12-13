@@ -37,6 +37,7 @@ const AUDITED: Record<string, string> = {
   "action:app/join/actions.ts#submitCodeAction": "acceptInvitationCode -> recordAudit (invitation.accepted)",
   "action:app/join/actions.ts#claimRoleAction": "claimRoleWithJoinCode -> recordAudit (join_claim.submitted)",
   "action:app/t/[tenantSlug]/assignments/new/actions.ts#createAssignmentAction": "createAssignment -> recordAudit (assignment.created)",
+  "action:app/t/[tenantSlug]/consent/actions.ts#setConsentAction": "setConsent -> recordAudit (consent.granted|withdrawn); proven in packages/db/test/consent.test.ts",
 
   // pg-boss jobs: each handler routes every write it makes through the service function that
   // audits it, as source "job" — no actor person, and the row itself says the engine changed it.

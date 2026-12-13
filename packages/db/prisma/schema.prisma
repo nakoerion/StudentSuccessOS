@@ -398,8 +398,12 @@ model Consent {
   subjectPersonId   String    @map("subject_person_id") @db.Uuid
   /// Who gave consent: the subject (if old enough per country pack) or a guardian.
   grantedByPersonId String?   @map("granted_by_person_id") @db.Uuid
-  /// e.g. "data_processing", "photo".
+  /// A CONSENT_PURPOSES key (src/consent.ts); seed rows still carry the legacy "data_processing".
   purpose           String
+  /// "consent" (the subject, at/above the pack's data-consent age) | "guardian_consent".
+  /// One row per grant; at most one active (granted, not revoked) row per subject x purpose
+  /// (partial unique index consent_one_active_grant). See docs/adr/0003-consent-at-first-login.md.
+  legalBasis        String    @map("legal_basis")
   grantedAt         DateTime? @map("granted_at") @db.Timestamptz(6)
   revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)

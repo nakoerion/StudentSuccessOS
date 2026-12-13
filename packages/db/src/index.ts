@@ -16,6 +16,7 @@ export * from "./action-cards";
 export * from "./alerts";
 export * from "./interventions";
 export * from "./goals";
+export * from "./consent";
 export * from "./comms-defaults";
 export * from "./outbox-store";
 export * from "./seats";
